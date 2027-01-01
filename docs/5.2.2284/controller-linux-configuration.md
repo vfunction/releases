@@ -6,10 +6,24 @@ This document is a complete reference for the configuration options used by the 
 
 | Package | Mode | Notes |
 |---------|------|-------|
-| `vfunction-controller-installation.v<version>.tgz` | sudo (root) | Installs under `/` (`/opt/vfunction`, `/etc/sysconfig/vfunction`, `/var/log/vfunction`) |
-| `vfunction-controller-sudo-less-installation.v<version>.tgz` | sudo-less | Installs everything under the extracted `vfunction/` folder |
-| `vfunction-controller-arm-installation.v<version>.tgz` | sudo (ARM64) | Same as sudo, with ARM binaries |
-| `vfunction-controller-arm-sudo-less-installation.v<version>.tgz` | sudo-less (ARM64) | Same as sudo-less, with ARM binaries |
+| `vfunction-controller-installation.v$VERSION.tgz` | sudo (root) | Installs under `/` (`/opt/vfunction`, `/etc/sysconfig/vfunction`, `/var/log/vfunction`) |
+| `vfunction-controller-sudo-less-installation.v$VERSION.tgz` | sudo-less | Installs everything under the extracted `vfunction/` folder |
+| `vfunction-controller-arm-installation.v$VERSION.tgz` | sudo (ARM64) | Same as sudo, with ARM binaries |
+| `vfunction-controller-arm-sudo-less-installation.v$VERSION.tgz` | sudo-less (ARM64) | Same as sudo-less, with ARM binaries |
+
+In the commands and paths below, `$BASE_DIR` is empty for the sudo package and the extracted `vfunction` folder for
+the sudo-less packages, `$BASE_CONFIG_DIR` is `$BASE_DIR/etc/sysconfig/vfunction`, `$LOG_DIR` is the logs folder
+(`$BASE_DIR/var/log/vfunction`, or `general.custom_logs_folder`), `$INSTANCE` is the name of an instance and
+`$VERSION` the version of the package, as in its file name. Set them in your shell to run the commands as they are,
+for example:
+
+```bash
+VERSION=5.2.2284
+INSTANCE=orders-agent
+BASE_DIR=                                   # the sudo package; sudo-less: the extracted folder, e.g. BASE_DIR=/opt/apps/vfunction
+BASE_CONFIG_DIR=$BASE_DIR/etc/sysconfig/vfunction
+LOG_DIR=$BASE_DIR/var/log/vfunction
+```
 
 Other platforms have their own reference: [Windows](controller-windows-configuration.md), [Alpine](controller-alpine-configuration.md), [Restricted (legacy Linux)](controller-restricted-linux-configuration.md).
 
@@ -20,8 +34,8 @@ Other platforms have their own reference: [Windows](controller-windows-configura
 - **Type** – `java` or `dotnet`. Chosen when the instance is created.
 - The package ships two ready-made instances in **agent** mode: `default-java` and `default-dotnet`. Create more with:
   ```bash
-  bash create-instance.sh -i <instance> -t <java|dotnet> -a   # agent mode
-  bash create-instance.sh -i <instance> -t <java|dotnet> -v   # viper mode
+  bash create-instance.sh -i $INSTANCE -t java -a   # agent mode (-t dotnet for .NET)
+  bash create-instance.sh -i $INSTANCE -t java -v   # viper mode (-t dotnet for .NET)
   ```
   Long options (`--instance`, `--type`, `--agent-mode`, `--viper-mode`) work too.
 - **Which application instances to profile:** each profiled application instance needs its own agent-mode instance, also when several run on the same machine (for example several Tomcat instances). If the application runs as several identical instances behind a load balancer, the agent is needed on only one of them. If the application's instances each do a different job, install the agent on each instance ([best practices](https://kb.vfunction.com/installations/prerequisites/installation-best-practices)).
@@ -151,7 +165,7 @@ Settings shared by all instances on the machine.
 
 ### `general.custom_logs_folder`
 - **Type:** String
-- **Description:** Custom folder for all controller logs (installation log and per-instance logs under `instances/<instance>/`). The folder is also written into the agent log paths of the generated `vmargs-examples`.
+- **Description:** Custom folder for all controller logs (installation log and per-instance logs under `instances/$INSTANCE/`). The folder is also written into the agent log paths of the generated `vmargs-examples`.
 - **Example Values:** `"/data/vfunction/logs"`
 - **Default:** `$BASE_DIR/var/log/vfunction` (`/var/log/vfunction` for the sudo package)
 
@@ -226,7 +240,7 @@ Connection details between the instance and the vFunction server. Used in every 
 
 ### `controller.host`
 - **Type:** String (Required)
-- **Description:** vFunction server URL, including the protocol (and the port, if it isn't the default). The installation checks that `<host>/config.js` is reachable (unless `-n` is used).
+- **Description:** vFunction server URL, including the protocol (and the port, if it isn't the default). The installation checks that the `host` URL followed by `/config.js` is reachable (unless `-n` is used).
 - **Example Values:** `"https://vfunction.example.com"`, `"http://10.0.0.5:8080"`
 
 ### `controller.org_id`
@@ -291,7 +305,7 @@ Connection details between the instance and the vFunction server. Used in every 
 
 ### `controller.client_certificate.crt`
 - **Type:** String (PEM, YAML block scalar)
-- **Description:** Client certificate for mutual TLS (mTLS) with the server. Written to `$BASE_CONFIG_DIR/<agent|viper>/instances/<instance>/client_certificate.crt` and referenced from `client_cert_path` in `conf.json`. The installation's connectivity check uses it too. The template placeholder (a block containing `...`) is ignored.
+- **Description:** Client certificate for mutual TLS (mTLS) with the server. Written to `$BASE_CONFIG_DIR/agent/instances/$INSTANCE/client_certificate.crt` (`viper/` instead of `agent/` in viper mode) and referenced from `client_cert_path` in `conf.json`. The installation's connectivity check uses it too. The template placeholder (a block containing `...`) is ignored.
 - **Example:**
   ```yaml
   controller:
@@ -375,7 +389,7 @@ Instances that should connect to the **same application** on the server, for exa
 
 **Applies to:** agent mode, Java (`default-java` and instances created with `-t java -a`).
 
-The installation generates `conf.json`, `instrconf.json`, `native-conf.json` and `vfunction-runtime-override.properties` under `$BASE_CONFIG_DIR/agent/instances/<instance>/`, and example JVM arguments under `.../vmargs-examples/`.
+The installation generates `conf.json`, `instrconf.json`, `native-conf.json` and `vfunction-runtime-override.properties` under `$BASE_CONFIG_DIR/agent/instances/$INSTANCE/`, and example JVM arguments under `.../vmargs-examples/`.
 
 ### `agent.application_server`
 - **Type:** String (Required for Java agent)
@@ -444,14 +458,14 @@ The installation generates `conf.json`, `instrconf.json`, `native-conf.json` and
 
 ### `agent.disable_db` / `disable_files` / `disable_sockets`
 - **Type:** Boolean
-- **Description:** Disable the .NET agent's tracking of database calls, file access or socket access (`tracking_conf.db` / `files` / `sockets` set to `false` in `conf.json`). Use them only when vFunction support asks for it, for example to find which component causes high CPU or memory ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/dotnet/how-to-disable-db-file-socket-tracking)). Apply them with `upgrade.sh -i <instance>`, then restart the application. Set them here rather than in `conf.json`, because `install.sh` and `upgrade.sh` regenerate `conf.json`.
+- **Description:** Disable the .NET agent's tracking of database calls, file access or socket access (`tracking_conf.db` / `files` / `sockets` set to `false` in `conf.json`). Use them only when vFunction support asks for it, for example to find which component causes high CPU or memory ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/dotnet/how-to-disable-db-file-socket-tracking)). Apply them with `upgrade.sh -i $INSTANCE`, then restart the application. Set them here rather than in `conf.json`, because `install.sh` and `upgrade.sh` regenerate `conf.json`.
 - **Default:** `false` (everything is tracked)
 
 ---
 
 ## Viper Section — Java
 
-**Applies to:** viper mode, Java (instances created with `-t java -v`). The installation generates `conf.json` and `repo-conf.yaml` under `$BASE_CONFIG_DIR/viper/instances/<instance>/` and creates the `vf-viper-<instance>` service.
+**Applies to:** viper mode, Java (instances created with `-t java -v`). The installation generates `conf.json` and `repo-conf.yaml` under `$BASE_CONFIG_DIR/viper/instances/$INSTANCE/` and creates the `vf-viper-$INSTANCE` service.
 
 **Stored procedures:** the database connection for the stored procedure analysis isn't set in `installation.yaml`. Set it in the vFunction UI, on the controllers screen under **Advanced** > **DB connection**.
 
@@ -485,7 +499,7 @@ The installation generates `conf.json`, `instrconf.json`, `native-conf.json` and
 - **Example Values:** `"-Xms500m -Xmx6g -Xss50m"`
 - **Default:** `"-Xms300m -Xmx3g -Xss50m"`
 - **Note:** Not in the template. Add it under `viper:` if needed.
-- **When to raise it:** the vFunction UI shows `Status: Viper is down` for the controller, and `vfviper-error.log` in `<logs folder>/instances/<instance>/` has `java.lang.OutOfMemoryError: Java heap space`. Raise `-Xmx` (for example `"-Xms300m -Xmx6g -Xss50m"`), keep it below the machine's free RAM, and run `upgrade.sh -i <instance>`. If the error stays, run viper on a machine with more memory ([KB](https://kb.vfunction.com/installations/known-issues/mono-static-agent/java/viper-outofmemoryerror-java-heap-size)).
+- **When to raise it:** the vFunction UI shows `Status: Viper is down` for the controller, and `vfviper-error.log` in `$LOG_DIR/instances/$INSTANCE/` has `java.lang.OutOfMemoryError: Java heap space`. Raise `-Xmx` (for example `"-Xms300m -Xmx6g -Xss50m"`), keep it below the machine's free RAM, and run `upgrade.sh -i $INSTANCE`. If the error stays, run viper on a machine with more memory ([KB](https://kb.vfunction.com/installations/known-issues/mono-static-agent/java/viper-outofmemoryerror-java-heap-size)).
 
 ### `viper.debug_mode`
 - **Type:** Boolean
@@ -531,8 +545,8 @@ Any option can be overridden with an environment variable. Environment variables
 
 | File | Variable name pattern | Example |
 |------|-----------------------|---------|
-| `global.yaml` | `VF_GLOBAL_<SECTION>_<KEY>` | `VF_GLOBAL_PROXY_HTTPS_PROXY=http://proxy:3128` |
-| `installation.yaml` | `VF_CONTROLLER_<INSTANCE>_<SECTION>_<KEY>` | For instance `default-java`: `VF_CONTROLLER_DEFAULT_JAVA_CONTROLLER_HOST=https://vf.example.com` |
+| `global.yaml` | `VF_GLOBAL_` + section + `_` + key | `VF_GLOBAL_PROXY_HTTPS_PROXY=http://proxy:3128` |
+| `installation.yaml` | `VF_CONTROLLER_` + instance + `_` + section + `_` + key | For instance `default-java`: `VF_CONTROLLER_DEFAULT_JAVA_CONTROLLER_HOST=https://vf.example.com` |
 
 - List options take a **comma-separated** value (`viper.archives`, `viper.assemblies`, `viper.spring.*`, `controller.instrconf_additions.*`, `agent.override_properties`). The exception is `controller.tags`, which is **space-separated**.
 - `controller.client_certificate.*` and `agent.native_conf` can't be set with environment variables.
@@ -544,10 +558,10 @@ Any option can be overridden with an environment variable. Environment variables
 
 All scripts are in `$BASE_DIR/opt/vfunction/controller-installation/` (`/opt/vfunction/controller-installation/` for the sudo package). Run them with `bash`:
 
-- The **sudo** package must be run as root (`sudo bash <script>`).
+- The **sudo** package must be run as root (`sudo bash install.sh`, and the same for the other scripts).
 - The **sudo-less** packages must be run as a regular user (no `sudo`).
 
-Every run is appended to `<logs folder>/controller-installation.log`. All scripts exit with `0` on success and `1` on failure, so they can be used in automation.
+Every run is appended to `$LOG_DIR/controller-installation.log`. All scripts exit with `0` on success and `1` on failure, so they can be used in automation.
 
 | Script | What it does |
 |--------|--------------|
@@ -561,11 +575,11 @@ Every run is appended to `<logs folder>/controller-installation.log`. All script
 **Typical flow:**
 ```bash
 # Sudo package: extract (absolute paths -> /opt, /etc, /var)
-sudo tar -Pzxf vfunction-controller-installation.v<version>.tgz
+sudo tar -Pzxf vfunction-controller-installation.v$VERSION.tgz
 cd /opt/vfunction/controller-installation
 
 # Sudo-less package: extract anywhere (creates ./vfunction)
-#   tar -zxf vfunction-controller-sudo-less-installation.v<version>.tgz
+#   tar -zxf vfunction-controller-sudo-less-installation.v$VERSION.tgz
 #   cd vfunction/opt/vfunction/controller-installation
 
 sudo bash create-instance.sh -i orders -t java -a                           # 1. create
@@ -576,12 +590,12 @@ sudo bash upgrade.sh -i orders                                              # 4.
 
 ### `create-instance.sh`
 
-Creates a new instance: copies the template for the chosen mode and type to `etc/sysconfig/vfunction/installation/instances/<instance>/installation.yaml` and records the mode. It doesn't install anything. Edit the file and then run `install.sh`.
+Creates a new instance: copies the template for the chosen mode and type to `etc/sysconfig/vfunction/installation/instances/$INSTANCE/installation.yaml` and records the mode. It doesn't install anything. Edit the file and then run `install.sh`.
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `-i, --instance <name>` | Instance name (letters, digits, `.`, `-`, `_`; can't start or end with `.`; other names are rejected). Prompted for if missing | – |
-| `-t, --type <java\|dotnet>` | Instance type (any other value is rejected) | `java` |
+| `-i, --instance` | Instance name (letters, digits, `.`, `-`, `_`; can't start or end with `.`; other names are rejected). Prompted for if missing | – |
+| `-t, --type` | Instance type (any other value is rejected) | `java` |
 | `-a, --agent-mode` | Agent mode (exactly one of `-a` / `-v` is required) | – |
 | `-v, --viper-mode` | Viper mode | – |
 | `-s, --script-mode` | Don't print the logo | `false` |
@@ -593,21 +607,21 @@ sudo bash create-instance.sh -i billing-viper -t dotnet -v
 
 `default-java` and `default-dotnet` (agent mode) already exist in the package.
 
-The script refuses to create an instance that already exists, so an existing `installation.yaml` is never overwritten. To change an existing instance, edit its `installation.yaml` and run `upgrade.sh -i <name>`. To recreate it, run `delete-instance.sh -i <name>` first.
+The script refuses to create an instance that already exists, so an existing `installation.yaml` is never overwritten. To change an existing instance, edit its `installation.yaml` and run `upgrade.sh -i $INSTANCE`. To recreate it, run `delete-instance.sh -i $INSTANCE` first.
 
 ### `install.sh`
 
 Installs one instance. It validates `installation.yaml`, checks the connection to the server, optionally [creates the application](#server-application-section), and generates the agent or viper configuration.
 - **Agent mode:** nothing is started. Attach the agent to your application using the generated `vmargs-examples` (the path is printed at the end).
-- **Viper mode:** the `vf-viper-<instance>` service (or, sudo-less, a background process) is created and started.
+- **Viper mode:** the `vf-viper-$INSTANCE` service (or, sudo-less, a background process) is created and started.
 
-Running it on an instance that's already installed asks for a confirmation (unless `-y`), then does the same as `upgrade.sh` for that instance, plus the server checks and the automatic application creation of a first installation. It also deletes the instance's cached server configuration (`dynConf.json` in `var/opt/vfunction/instances/<instance>/`), which the agent or viper downloads again. No other data is deleted: the instance keeps no other state on the machine.
+Running it on an instance that's already installed asks for a confirmation (unless `-y`), then does the same as `upgrade.sh` for that instance, plus the server checks and the automatic application creation of a first installation. It also deletes the instance's cached server configuration (`dynConf.json` in `var/opt/vfunction/instances/$INSTANCE/`), which the agent or viper downloads again. No other data is deleted: the instance keeps no other state on the machine.
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `-i, --instance <name>` | Instance to install | `default-java` (asks for confirmation) |
-| `-u, --server-username <email>` | Server user for [automatic application creation](#server-application-section) | – |
-| `-p, --server-password <password>` | Password for `-u` (prompted for if missing, unless `-s`) | – |
+| `-i, --instance` | Instance to install | `default-java` (asks for confirmation) |
+| `-u, --server-username` | Server user for [automatic application creation](#server-application-section) | – |
+| `-p, --server-password` | Password for `-u` (prompted for if missing, unless `-s`) | – |
 | `-s, --script-mode` | Non-interactive: no logo, no prompts | `false` |
 | `-n, --no-services` | Don't check connectivity, don't create the application, don't start services | `false` |
 | `-y, --yes` | Answer "yes" to all confirmations | `false` |
@@ -629,7 +643,7 @@ For each instance it validates the configuration, checks the connection to the s
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `-i, --instances <a,b,...>` | Comma-separated instances to upgrade | all installed instances |
+| `-i, --instances` | Comma-separated instances to upgrade | all installed instances |
 | `-s, --script-mode` | Don't print the logo | `false` |
 
 ```bash
@@ -637,7 +651,7 @@ sudo bash upgrade.sh                                  # all instances
 sudo bash upgrade.sh -i orders,billing-viper          # only these
 
 # Upgrade to a new version (sudo package)
-sudo tar -Pzxf vfunction-controller-installation-<new-version>.tgz
+sudo tar -Pzxf vfunction-controller-installation.v$VERSION.tgz   # the new version
 sudo bash /opt/vfunction/controller-installation/upgrade.sh -s
 ```
 
@@ -647,7 +661,7 @@ Restarts the viper services of installed instances (after checking the connectio
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `-i, --instances <a,b,...>` | Comma-separated instances | all installed instances |
+| `-i, --instances` | Comma-separated instances | all installed instances |
 | `-s, --script-mode` | Don't print the logo | `false` |
 | `-h, --help` | Show the usage | – |
 
@@ -657,23 +671,23 @@ sudo bash restart-controller.sh -i billing-viper
 
 ### `delete-instance.sh`
 
-Stops the instance's viper service and removes the instance: its `installation.yaml`, generated agent/viper configuration, data, service definition and logs. The backup under `etc/sysconfig/vfunction/installation/backup/instances/<instance>/` is kept. **There's no confirmation prompt.**
+Stops the instance's viper service and removes the instance: its `installation.yaml`, generated agent/viper configuration, data, service definition and logs. The backup under `etc/sysconfig/vfunction/installation/backup/instances/$INSTANCE/` is kept. **There's no confirmation prompt.**
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `-i, --instance <name>` | Instance to delete. Prompted for if missing | – |
+| `-i, --instance` | Instance to delete. Prompted for if missing | – |
 
 ```bash
 sudo bash delete-instance.sh -i billing-viper
 ```
 
 **Removing an agent-mode instance:** the script doesn't change your application. The application is still configured to load the agent, so after deleting the instance, remove the settings you added from its `vmargs-examples`, then restart the application. The script prints a reminder:
-- **Java:** remove the `-agentpath:.../libJVMTIAgent.so`, `-javaagent:.../runtime-agent.jar` and `-Dcom.vfunction.instance=<instance>` JVM arguments.
+- **Java:** remove the `-agentpath:.../libJVMTIAgent.so`, `-javaagent:.../runtime-agent.jar` and `-Dcom.vfunction.instance=$INSTANCE` JVM arguments.
 - **.NET:** remove the `VF_AGENT_CONF_LOCATION`, `CORECLR_PROFILER_PATH_64`, `CORECLR_ENABLE_PROFILING`, `CORECLR_PROFILER` and `DOTNET_TailCallOpt` environment variables from the application's start script / environment.
 
 ### `collect-logs.sh`
 
-Collects everything vFunction support usually needs into `<version>-<timestamp>-controller-logs.tgz`:
+Collects everything vFunction support usually needs into a `.tgz` named after the version and the time (`…-controller-logs.tgz`):
 - the installation log and the per-instance logs (including archived logs),
 - each instance's generated `vfunction-runtime-override.properties`, `native-conf.json`, `instrconf.json`, `vmargs-examples`, viper `conf.json` and `repo-conf.yaml`,
 - host information (`/proc/version`, `uname -a`).
@@ -682,7 +696,7 @@ In the copied viper `conf.json` and `repo-conf.yaml`, `client_secret`, the datab
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `-d <dir>` | Output folder for the archive | `/tmp` |
+| `-d` | Output folder for the archive | `/tmp` |
 
 ```bash
 sudo bash collect-logs.sh -d ~/support
@@ -839,10 +853,10 @@ bash install.sh -i default-java -u admin@example.com   # the password is prompte
 controller:
   name: my-controller
   host: https://vfunction.example.com
-  org_id: <org-id>
-  app_id: <app-id>
-  client_id: <client-id>
-  client_secret: <client-secret>
+  org_id: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+  app_id: f0e1d2c3-b4a5-6789-0abc-def123456789
+  client_id: 11111111-2222-3333-4444-555555555555
+  client_secret: my-client-secret
 agent:
   application_server: other
 ```
@@ -857,17 +871,17 @@ agent:
 
 ## Configuration File Locations
 
-`$BASE_DIR` is empty for the sudo package, and `<extract-dir>/vfunction` for the sudo-less packages.
+`$BASE_DIR` is empty for the sudo package, and the extracted `vfunction` folder for the sudo-less packages.
 
 | File | Path |
 |------|------|
-| Instance configuration | `$BASE_DIR/etc/sysconfig/vfunction/installation/instances/<instance>/installation.yaml` |
+| Instance configuration | `$BASE_DIR/etc/sysconfig/vfunction/installation/instances/$INSTANCE/installation.yaml` |
 | Global configuration | `$BASE_DIR/etc/sysconfig/vfunction/installation/global.yaml` |
 | Backups (used on upgrade) | `$BASE_DIR/etc/sysconfig/vfunction/installation/backup/` |
-| Generated agent files | `$BASE_DIR/etc/sysconfig/vfunction/agent/instances/<instance>/` |
-| Generated viper files | `$BASE_DIR/etc/sysconfig/vfunction/viper/instances/<instance>/` |
+| Generated agent files | `$BASE_DIR/etc/sysconfig/vfunction/agent/instances/$INSTANCE/` |
+| Generated viper files | `$BASE_DIR/etc/sysconfig/vfunction/viper/instances/$INSTANCE/` |
 | Logs | `$BASE_DIR/var/log/vfunction/` (or `general.custom_logs_folder`) |
-| Templates (for new instances) | `$BASE_DIR/opt/vfunction/controller-installation/stuff/installation/<mode>/<type>/installation.yaml` (mode: `agent`/`viper`, type: `java`/`dotnet`) |
+| Templates (for new instances) | `$BASE_DIR/opt/vfunction/controller-installation/stuff/installation/agent/java/installation.yaml`, and the same for the other modes and types (mode: `agent`/`viper`, type: `java`/`dotnet`) |
 
 ---
 
@@ -883,7 +897,7 @@ commands of the [installation guide](controller-linux.md#3-verify-the-package-re
 
 3. **Upgrades keep your settings**: When a new package is extracted over an existing installation, all non-empty values from the backed-up `installation.yaml`/`global.yaml` are restored into the new templates. This includes lists (`tags`, `instrconf_additions`, `override_properties`, `viper.*` lists), `native_conf` and the client certificate. The legacy `controller.jolokia_port` and `viper.port` options are no longer used and are dropped.
 
-4. **Applying changes**: After you edit the configuration of an installed instance, run `upgrade.sh` (or `install.sh -i <instance>` again).
+4. **Applying changes**: After you edit the configuration of an installed instance, run `upgrade.sh` (or `install.sh -i $INSTANCE` again).
 
 5. **Reinstalling**: Running `install.sh` on an instance that's already installed asks for a confirmation (unless `-y` is used) and regenerates the instance's files, like `upgrade.sh`. It only deletes the instance's cached server configuration (`dynConf.json`), which is downloaded again from the server.
 
@@ -902,19 +916,19 @@ The application was restarted with the arguments from `vmargs-examples`, but the
 1. **Permissions:** the user and group that run the application should own the vFunction folder. Find them, stop the application, change the owner, and start the application again. For the sudo-less package:
    ```bash
    ps -ef | grep java                                     # the user that runs the application
-   chown -R <user>:<group> <extract-dir>/vfunction
+   chown -R tomcat:tomcat "$BASE_DIR"      # the application's user and group, here tomcat
    ```
    The installation already makes the agent files, the agent configuration and the log folder writable for all users.
-2. **The arguments:** use the file in `<base>/etc/sysconfig/vfunction/agent/instances/<instance>/vmargs-examples/` that matches `agent.application_server`, and copy its text exactly. The arguments change with `agent.application_server`, `agent.application_java_version` and the package (sudo or sudo-less), so run `upgrade.sh -i <instance>` after you change them, and copy the arguments again.
+2. **The arguments:** use the file in `$BASE_DIR/etc/sysconfig/vfunction/agent/instances/$INSTANCE/vmargs-examples/` that matches `agent.application_server`, and copy its text exactly. The arguments change with `agent.application_server`, `agent.application_java_version` and the package (sudo or sudo-less), so run `upgrade.sh -i $INSTANCE` after you change them, and copy the arguments again.
 3. **Java 11 and later:** the arguments must include `--add-opens=java.base/java.lang=ALL-UNNAMED`. It's generated when `agent.application_java_version` is `11`, `17`, `21` or `25`. If the application fails with `Unrecognized option: --add-opens`, the `=` is missing, for example after the arguments were retyped in `JAVA_TOOL_OPTIONS` ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/java/application-unrecognized-option-add-opens)).
 4. **Where the arguments are set:** if the application doesn't read its JVM options from the location in the example, find where its other JVM options (values that start with `-X`, `-D` or `-P`) are set, and add the vFunction arguments there, in the same format (for example XML). If the options are set through `JAVA_OPTS`, put the vFunction arguments in a separate variable, for example `VFUN_OPTS`, and add it to `JAVA_OPTS`. Then restart the application.
    ```bash
    ps -ef | grep java                                     # the running options
-   grep -irnw <application-dir> -e '-Xmx'                 # where one of them is set
+   grep -irnw /opt/tomcat -e '-Xmx'                 # where one of them is set (in the application's folder, here /opt/tomcat)
    ```
 
 To give vFunction support more information:
 - **Logs:** run [`collect-logs.sh`](#collect-logssh).
 - **Debug logging:** add `-Dcom.vfunction.logging.level=DEBUG` to the vFunction arguments. For a suspected problem with beans tracking, also add `-Dcom.vfunction.logging.level.beanstracking=DEBUG`; with database tracking, `-Dcom.vfunction.logging.level.dbtracking=DEBUG`. Restart the application, reproduce the problem, collect the logs, and then remove the flags.
 - **JVM crash:** send the `hs_err_pid*` file. The JVM writes it to the path of `-XX:ErrorFile` if that argument is set, otherwise to the JVM's working directory, or to a temporary directory if the working directory can't be written to.
-- **Hanging or unresponsive application:** send a thread dump, taken with `jstack` from the JDK's `bin` folder (a JRE doesn't have it): `jstack <pid> > /tmp/thread_dump.txt`.
+- **Hanging or unresponsive application:** send a thread dump, taken with `jstack` from the JDK's `bin` folder (a JRE doesn't have it): `jstack "$(pgrep -f tomcat | head -1)" > /tmp/thread_dump.txt` (the application's process, here Tomcat).

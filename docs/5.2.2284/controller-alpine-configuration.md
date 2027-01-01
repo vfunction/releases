@@ -2,9 +2,21 @@
 
 _For vFunction 5.2.2284. Last updated 2027-01-01._
 
-This document is a reference for the configuration options used by the vFunction controller on **Alpine Linux** (musl), packages `vfunction-controller-alpine-sudo-less-installation.v<version>.tgz` (x86-64) and `vfunction-controller-alpine-arm-sudo-less-installation.v<version>.tgz` (ARM64). It's a sudo-less package, and everything is installed under the extracted `vfunction/` folder.
+This document is a reference for the configuration options used by the vFunction controller on **Alpine Linux** (musl), packages `vfunction-controller-alpine-sudo-less-installation.v$VERSION.tgz` (x86-64) and `vfunction-controller-alpine-arm-sudo-less-installation.v$VERSION.tgz` (ARM64). It's a sudo-less package, and everything is installed under the extracted `vfunction/` folder.
 
 The file format, option names, defaults and environment variables are the same as on [standard Linux](controller-linux-configuration.md). This document lists **what Alpine supports and where it differs**. For full descriptions, see the Linux reference.
+
+In the commands and paths below, `$BASE_DIR` is the extracted `vfunction` folder, `$LOG_DIR` the logs folder
+(`$BASE_DIR/var/log/vfunction`, or `general.custom_logs_folder`), `$INSTANCE` the name of an instance and `$VERSION`
+the version of the package, as in its file name. Set them in your shell to run the commands as they are, for
+example:
+
+```sh
+VERSION=5.2.2284
+INSTANCE=orders-agent
+BASE_DIR=/opt/apps/vfunction                # the extracted vfunction folder
+LOG_DIR=$BASE_DIR/var/log/vfunction
+```
 
 ## Scope
 
@@ -17,7 +29,7 @@ The file format, option names, defaults and environment variables are the same a
 
 Both packages have the same scripts. The ARM64 package has no `default-java` instance; it ships with `default-dotnet` only.
 
-Create instances with `sh create-instance.sh -i <name> -t java|dotnet -a|-v` (long options `--instance`, `--type`, `--agent-mode`, `--viper-mode` also work).
+Create instances with `sh create-instance.sh -i $INSTANCE -t java -a` (`-t dotnet` for .NET, `-v` for viper mode) (long options `--instance`, `--type`, `--agent-mode`, `--viper-mode` also work).
 
 ## How Alpine Reads the Configuration
 
@@ -77,8 +89,8 @@ The agent native library is `libJVMTIAgent-musl.so`. Use the paths from the gene
 | Option | Type | Notes |
 |--------|------|-------|
 | `viper.archives` | List (Required) | Replace `/opt/dummy`. Env var: comma-separated |
-| `viper.spring.custom_context_roots` | List | Env var: `VF_CONTROLLER_<INSTANCE>_VIPER_SPRING_CUSTOM_CONTEXT_ROOTS` (comma-separated) |
-| `viper.spring.root_bean_classes` | List | Env var: `VF_CONTROLLER_<INSTANCE>_VIPER_SPRING_ROOT_BEAN_CLASSES` (comma-separated) |
+| `viper.spring.custom_context_roots` | List | Env var: `VF_CONTROLLER_` + instance + `_VIPER_SPRING_CUSTOM_CONTEXT_ROOTS` (comma-separated) |
+| `viper.spring.root_bean_classes` | List | Env var: `VF_CONTROLLER_` + instance + `_VIPER_SPRING_ROOT_BEAN_CLASSES` (comma-separated) |
 | `viper.jvm_memory_params` | String | Default `-Xms300m -Xmx3g -Xss50m` |
 | `viper.debug_mode` / `viper.trace_mode` | Boolean | Default `false` |
 
@@ -106,19 +118,19 @@ For backward compatibility, the older Alpine-only variable names `..._VIPER_CUST
 
 **Stored procedures:** the database connection for the stored procedure analysis isn't set in `installation.yaml`. Set it in the vFunction UI, on the controllers screen under **Advanced** > **DB connection**.
 
-The .NET viper needs the Alpine packages `libstdc++`, `libgcc` and `icu-libs`. `install.sh` and `upgrade.sh` print a warning when they're missing; install them as root with `apk add libstdc++ libgcc icu-libs`, then run `sh restart-controller.sh -i <instance>`.
+The .NET viper needs the Alpine packages `libstdc++`, `libgcc` and `icu-libs`. `install.sh` and `upgrade.sh` print a warning when they're missing; install them as root with `apk add libstdc++ libgcc icu-libs`, then run `sh restart-controller.sh -i $INSTANCE`.
 
 ---
 
 ## Environment Variable Overrides
 
-The naming is the same as on Linux: `VF_GLOBAL_<SECTION>_<KEY>` and `VF_CONTROLLER_<INSTANCE>_<SECTION>_<KEY>`, where `.` and `-` become `_`, upper-cased. Environment variables take precedence over the file. Lists are comma-separated, except `controller.tags` (space-separated). `controller.client_certificate.*` can't be set with environment variables. `agent.native_conf` can (the JSON as one string).
+The naming is the same as on Linux: `VF_GLOBAL_` + section + `_` + key and `VF_CONTROLLER_` + instance + `_` + section + `_` + key, where `.` and `-` become `_`, upper-cased. Environment variables take precedence over the file. Lists are comma-separated, except `controller.tags` (space-separated). `controller.client_certificate.*` can't be set with environment variables. `agent.native_conf` can (the JSON as one string).
 
 ---
 
 ## Scripts Reference
 
-All scripts are in `<extract-dir>/vfunction/opt/vfunction/controller-installation/`. Run them as a regular user (it's a sudo-less package). The Alpine-specific scripts are POSIX `sh`. `delete-instance.sh` and `collect-logs.sh` are shared with Linux and need `bash` (`apk add bash`). Every run is appended to `<logs folder>/controller-installation.log`, and all scripts exit with `0` on success and `1` on failure.
+All scripts are in `$BASE_DIR/opt/vfunction/controller-installation/`. Run them as a regular user (it's a sudo-less package). The Alpine-specific scripts are POSIX `sh`. `delete-instance.sh` and `collect-logs.sh` are shared with Linux and need `bash` (`apk add bash`). Every run is appended to `$LOG_DIR/controller-installation.log`, and all scripts exit with `0` on success and `1` on failure.
 
 | Script | What it does |
 |--------|--------------|
@@ -131,7 +143,7 @@ All scripts are in `<extract-dir>/vfunction/opt/vfunction/controller-installatio
 
 **Typical flow:**
 ```sh
-tar -zxf vfunction-controller-alpine-sudo-less-installation.v<version>.tgz
+tar -zxf vfunction-controller-alpine-sudo-less-installation.v$VERSION.tgz
 cd vfunction/opt/vfunction/controller-installation
 
 sh create-instance.sh -i orders -t java -a                                        # 1. create
@@ -144,20 +156,20 @@ sh upgrade.sh -i orders                                                         
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `-i, --instance <name>` | Instance name (letters, digits, `.`, `-`, `_`; can't start or end with `.`; other names are rejected). Prompted for if missing | – |
+| `-i, --instance` | Instance name (letters, digits, `.`, `-`, `_`; can't start or end with `.`; other names are rejected). Prompted for if missing | – |
 | `-t, --type java` | Instance type (only `java` is supported on Alpine; any other value is rejected) | `java` |
 | `-a, --agent-mode` / `-v, --viper-mode` | Mode (exactly one is required) | – |
 | `-s, --script-mode` | Don't print the logo | `false` |
 
-The script refuses to create an instance that already exists, so an existing `installation.yaml` is never overwritten. To change an existing instance, edit its `installation.yaml` and run `sh upgrade.sh -i <name>`. To recreate it, run `bash delete-instance.sh -i <name>` first.
+The script refuses to create an instance that already exists, so an existing `installation.yaml` is never overwritten. To change an existing instance, edit its `installation.yaml` and run `sh upgrade.sh -i $INSTANCE`. To recreate it, run `bash delete-instance.sh -i $INSTANCE` first.
 
 **`install.sh`** – validates the configuration, checks the connection to the server, optionally creates the application, and generates the agent/viper files. In viper mode it starts the viper process. Reinstalling an installed instance asks for a confirmation, regenerates its files like `upgrade.sh`, and deletes only its cached server configuration (`dynConf.json`), which is downloaded again.
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `-i, --instance <name>` | Instance to install | `default-java` |
-| `-u, --server-username <email>` | Server user for automatic application creation | – |
-| `-p, --server-password <password>` | Password for `-u` (prompted for if missing, unless `-s`) | – |
+| `-i, --instance` | Instance to install | `default-java` |
+| `-u, --server-username` | Server user for automatic application creation | – |
+| `-p, --server-password` | Password for `-u` (prompted for if missing, unless `-s`) | – |
 | `-s, --script-mode` | Non-interactive | `false` |
 | `-n, --no-services` | Skip the connectivity check, application creation and process start | `false` |
 | `-q, --dont-use-yq` | Ignored (kept for compatibility: `yq` isn't used any more) | – |
@@ -172,21 +184,21 @@ sh install.sh -i orders -s -y                         # unattended
 
 | Option | Description | Default |
 |--------|-------------|---------|
-| `-i, --instances <a,b,...>` | Comma-separated instances | all installed instances |
+| `-i, --instances` | Comma-separated instances | all installed instances |
 | `-s, --script-mode` | Don't print the logo | `false` |
 | `-q, --dont-use-yq` | Ignored (kept for compatibility) | – |
 
 ```sh
 # Upgrade to a new version: extract the new package over the existing folder, then
-tar -zxf vfunction-controller-alpine-sudo-less-installation-<new-version>.tgz
+tar -zxf vfunction-controller-alpine-sudo-less-installation.v$VERSION.tgz   # the new version
 sh vfunction/opt/vfunction/controller-installation/upgrade.sh -s
 ```
 
-**`restart-controller.sh`** – checks the connection to the server and restarts the viper process of each instance (agent-mode instances: restart your application instead). Options: `-i, --instances <a,b,...>` (default: all), `-s, --script-mode`, `-h, --help`.
+**`restart-controller.sh`** – checks the connection to the server and restarts the viper process of each instance (agent-mode instances: restart your application instead). Options: `-i, --instances` (default: all), `-s, --script-mode`, `-h, --help`.
 
-**`delete-instance.sh`** – `bash delete-instance.sh -i <instance>`. Stops the viper process and removes the instance's configuration, generated files, data and logs (the backup is kept). **There's no confirmation prompt.** For an agent-mode instance, the application is still configured to load the agent: remove the vFunction JVM arguments (`-agentpath:.../libJVMTIAgent-musl.so`, `-javaagent:.../runtime-agent.jar`, `-Dcom.vfunction.instance=<instance>`), then restart the application. The script prints a reminder.
+**`delete-instance.sh`** – `bash delete-instance.sh -i $INSTANCE`. Stops the viper process and removes the instance's configuration, generated files, data and logs (the backup is kept). **There's no confirmation prompt.** For an agent-mode instance, the application is still configured to load the agent: remove the vFunction JVM arguments (`-agentpath:.../libJVMTIAgent-musl.so`, `-javaagent:.../runtime-agent.jar`, `-Dcom.vfunction.instance=$INSTANCE`), then restart the application. The script prints a reminder.
 
-**`collect-logs.sh`** – `bash collect-logs.sh [-d <output-dir>]` (default `/tmp`). Creates `<version>-<timestamp>-controller-logs.tgz` with the logs and each instance's generated configuration. In the viper `conf.json` and `repo-conf.yaml`, `client_secret`, the database password and the `Password=` / `Pwd=` value of connection strings are replaced with `*****`. Review it before you send it.
+**`collect-logs.sh`** – `bash collect-logs.sh [-d /tmp]` (default `/tmp`). Creates a `.tgz` named after the version and the time (`…-controller-logs.tgz`) with the logs and each instance's generated configuration. In the viper `conf.json` and `repo-conf.yaml`, `client_secret`, the database password and the `Password=` / `Pwd=` value of connection strings are replaced with `*****`. Review it before you send it.
 
 ---
 
@@ -242,10 +254,10 @@ viper:
 
 | File | Path |
 |------|------|
-| Instance configuration | `<extract-dir>/vfunction/etc/sysconfig/vfunction/installation/instances/<instance>/installation.yaml` |
-| Global configuration | `<extract-dir>/vfunction/etc/sysconfig/vfunction/installation/global.yaml` |
-| Generated agent / viper files | `.../etc/sysconfig/vfunction/{agent,viper}/instances/<instance>/` |
-| Logs | `<extract-dir>/vfunction/var/log/vfunction/` (or `general.custom_logs_folder`) |
+| Instance configuration | `$BASE_DIR/etc/sysconfig/vfunction/installation/instances/$INSTANCE/installation.yaml` |
+| Global configuration | `$BASE_DIR/etc/sysconfig/vfunction/installation/global.yaml` |
+| Generated agent / viper files | `.../etc/sysconfig/vfunction/{agent,viper}/instances/$INSTANCE/` |
+| Logs | `$BASE_DIR/var/log/vfunction/` (or `general.custom_logs_folder`) |
 
 ---
 

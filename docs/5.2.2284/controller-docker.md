@@ -12,6 +12,7 @@ each common case.
 | The examples | `vfunction/vfunction-controller-docker-example` | Dockerfiles, configuration and startup scripts |
 | The controller, without sudo | `vfunction/vfunction-controller-sudo-less-installation` | For images based on glibc Linux (for example AlmaLinux, Debian, Ubuntu) |
 | The controller for Alpine | `vfunction/vfunction-controller-alpine-sudo-less-installation` | For Alpine-based images |
+| The controller for Windows | `vfunction/vfunction-controller-windows-installation` | For Windows container images (the `dotnet-windows` example) |
 
 ## 1. Prerequisites
 
@@ -19,7 +20,7 @@ each common case.
 - Outbound HTTPS from the container to the vFunction Server URL.
 - In the vFunction Server: the application, and its controller settings (select the application, then **Learning** >
   **Select Controllers** > **Install Controller**, and copy the YAML). You can check the server from the build machine:
-  `curl https://<server>/config.js`.
+  `curl https://vfunction.example.com/config.js` (with your server's URL).
 
 ## 2. Download the packages
 
@@ -33,6 +34,7 @@ PACKAGE=vfunction-controller-docker-example                    # 1. the examples
 ```bash
 PACKAGE=vfunction-controller-sudo-less-installation            # 2. the controller, for glibc-based images, or:
 # PACKAGE=vfunction-controller-alpine-sudo-less-installation   #    for Alpine-based images
+# PACKAGE=vfunction-controller-windows-installation            #    for Windows container images (a .zip)
 ```
 
 The files are saved with their release names, for example `vfunction-controller-docker-example.v5.2.2284.tgz`.
@@ -71,6 +73,8 @@ echo "${DIGEST#sha256:}  $FILE" | sha256sum -c -
 
 ## 3. Verify the packages (recommended)
 
+Verify each of the two packages: set `PACKAGE` to it (step 2), then run the commands below.
+
 Every vFunction package contains a signed list of its files: `VFUNCTION-SHA256SUMS` (the SHA-256 checksum of every
 file) and `VFUNCTION-SHA256SUMS.sig` (its signature with the vFunction release key), in the package's top directory.
 Check it right after the download, **before you edit any file or run anything from it**. Extract the package into an
@@ -79,7 +83,8 @@ empty folder for the check (the installation itself uses the extract command of 
 ```bash
 curl -fsSLO https://downloads.vfunction.com/cosign/vfunction-prod.pub     # the vFunction public key
 
-mkdir pkg && tar xzf <package file> -C pkg && cd pkg     # .zip: unzip <package file> -d pkg
+FILE=$(ls "$PACKAGE".v5.2.2284.*)                  # the downloaded package (PACKAGE as in step 2)
+mkdir pkg && case $FILE in *.zip) unzip -q "$FILE" -d pkg ;; *) tar xzf "$FILE" -C pkg ;; esac && cd pkg
 m=$(find . -name VFUNCTION-SHA256SUMS | sed 's|^\./||')
 
 # 1. the file list is signed by vFunction ("Verified OK")
@@ -102,35 +107,43 @@ tar -xzf vfunction-controller-docker-example.v5.2.2284.tgz
 cd vfunction-controller-in-application-docker
 ```
 
-| Example | What it shows |
+| What it shows | Examples (their instructions) |
 |---|---|
-| `springboot`, `springboot-alpine`, `tomcat`, `wildfly`, `open-liberty`, `was-liberty` | A Java application with the agent |
-| `dotnet-linux`, `dotnet-linux-alpine` | A .NET application with the agent |
-| `viper-only-java`, `viper-only-java-alpine`, `viper-only-dotnet`, `viper-only-dotnet-alpine` | A viper container that analyzes your application's binaries |
-| `viper-only-direct-java`, `viper-only-direct-dotnet` (and `-alpine`) | The same, with viper in the foreground (its output in `docker logs`) |
-| `sidecar-springboot` | Kubernetes: the agent from an init container, without changing the application image |
+| A Java application with the agent | [`springboot`](docker-examples/springboot.md), [`springboot-alpine`](docker-examples/springboot-alpine.md), [`tomcat`](docker-examples/tomcat.md), [`wildfly`](docker-examples/wildfly.md), [`open-liberty`](docker-examples/open-liberty.md), [`was-liberty`](docker-examples/was-liberty.md) |
+| A .NET application with the agent | [`dotnet-linux`](docker-examples/dotnet-linux.md), [`dotnet-linux-alpine`](docker-examples/dotnet-linux-alpine.md), [`dotnet-windows`](docker-examples/dotnet-windows.md) (a Windows container) |
+| A viper container that analyzes your application's binaries | [`viper-only-java`](docker-examples/viper-only-java.md), [`viper-only-java-alpine`](docker-examples/viper-only-java-alpine.md), [`viper-only-dotnet`](docker-examples/viper-only-dotnet.md), [`viper-only-dotnet-alpine`](docker-examples/viper-only-dotnet-alpine.md) |
+| The same, with viper in the foreground (its output in `docker logs`) | [`viper-only-direct-java`](docker-examples/viper-only-direct-java.md), [`viper-only-direct-java-alpine`](docker-examples/viper-only-direct-java-alpine.md), [`viper-only-direct-dotnet`](docker-examples/viper-only-direct-dotnet.md), [`viper-only-direct-dotnet-alpine`](docker-examples/viper-only-direct-dotnet-alpine.md) |
+| Kubernetes: the agent from an init container, without changing the application image | [`sidecar-springboot`](docker-examples/sidecar-springboot.md) |
 
-Each example folder has a `readme.md` with its exact steps. Follow it; the steps are in short:
+Each example has its own instructions (linked above, and `readme.md` in the example's folder) with its exact steps.
+Follow them; the steps are in short, with `EXAMPLE` set to the example's folder:
 
-1. Put the controller package in `<example>/data/controller/`, and your application (or, for viper, its binaries) in
-   `<example>/data/application/`.
-2. Fill in `<example>/config/installation.yaml` with the values from the vFunction Server:
+1. Put the controller package in `$EXAMPLE/data/controller/`, and your application (or, for viper, its binaries) in
+   `$EXAMPLE/data/application/`:
+
+   ```bash
+   EXAMPLE=springboot
+   cp ../vfunction-controller-sudo-less-installation.v5.2.2284.tgz "$EXAMPLE/data/controller/"   # or the Alpine package
+   ```
+
+2. Replace the `controller:` values in `$EXAMPLE/config/installation.yaml` with the ones the vFunction Server gave you,
+   for example:
 
    ```yaml
    controller:
-     name: <a name for this controller>
-     host: https://vfunction.example.com     # the vFunction Server URL
-     org_id: <from the server>
-     app_id: <from the server>
-     client_id: <from the server>
-     client_secret: <from the server>
+     name: orders-agent                                  # a name for this controller
+     host: https://vfunction.example.com                 # the vFunction Server URL
+     org_id: a1b2c3d4-e5f6-7890-abcd-ef1234567890        # these four: from the server
+     app_id: f0e1d2c3-b4a5-6789-0abc-def123456789
+     client_id: 11111111-2222-3333-4444-555555555555
+     client_secret: my-client-secret
    ```
 
-3. Build and run:
+3. Build and run (the image and the container are named after the example here; use your own names):
 
    ```bash
-   docker build --tag=<image> --force-rm=true <example>
-   docker run --name <name> --restart=always -d <image>     # add your application's port, e.g. -p 8080:8080
+   docker build --tag="vfunction-$EXAMPLE" --force-rm=true "$EXAMPLE"
+   docker run --name "vfunction-$EXAMPLE" --restart=always -d "vfunction-$EXAMPLE"   # add your application's port, e.g. -p 8080:8080
    ```
 
 ## 5. Keep the credentials out of the image (recommended)
@@ -139,27 +152,28 @@ The container applies its configuration at every start, so you can pass the sett
 them in:
 
 - **From an env file:** set `org_id`, `app_id`, `client_id` and `client_secret` in `installation.yaml` to a placeholder
-  such as `set-at-run-time`, build, and run with `--env-file <file>`. The file holds
-  `VF_CONTROLLER_<INSTANCE>_CONTROLLER_ORG_ID=...`, `..._APP_ID=...`, `..._CLIENT_ID=...` and `..._CLIENT_SECRET=...`
-  (`<INSTANCE>` is the instance of the example in capitals, for example `DEFAULT_JAVA`; the example's `readme.md` has
-  the exact names). Make the file readable only by the account that runs Docker.
+  such as `set-at-run-time`, build, and run with `--env-file vfunction.env`. For an example with the instance
+  `default-java`, the file holds `VF_CONTROLLER_DEFAULT_JAVA_CONTROLLER_ORG_ID=...`, `..._APP_ID=...`,
+  `..._CLIENT_ID=...` and `..._CLIENT_SECRET=...` (the instance's name in capitals, with `-` and `.` as `_`; the
+  example's `readme.md` has the exact names). Make the file readable only by the account that runs Docker
+  (`chmod 600 vfunction.env`).
 - **From mounted files:** mount your filled `installation.yaml` and `global.yaml` over the ones in the image, with the
   paths in the example's `readme.md`.
 
 ## 6. Verify
 
-- `docker logs <name>` shows the controller installation at the start of the container.
+- `docker logs "vfunction-$EXAMPLE"` shows the controller installation at the start of the container.
 - In the vFunction Server, the controller shows as connected for the application.
 
 ## 7. Day 2
 
 - **Configuration change:** with run-time settings, restart the container with the new env file or mounted files;
   otherwise rebuild the image and recreate the container.
-- **Upgrade to a new version:** replace the controller package in `<example>/data/controller/` (remove the old one),
+- **Upgrade to a new version:** replace the controller package in `$EXAMPLE/data/controller/` (remove the old one),
   rebuild the image and recreate the container.
 - **Logs for vFunction support:**
-  `docker exec <name> bash /tmp/vfunction/opt/vfunction/controller-installation/collect-logs.sh -d /tmp`, then copy the
-  archive out with `docker cp`.
+  `docker exec "vfunction-$EXAMPLE" bash /tmp/vfunction/opt/vfunction/controller-installation/collect-logs.sh -d /tmp`,
+  then copy the archive out with `docker cp`.
 
 ## Get notified of new versions
 

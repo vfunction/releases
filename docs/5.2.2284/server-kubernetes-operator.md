@@ -77,7 +77,8 @@ empty folder for the check (the installation itself uses the extract command of 
 ```bash
 curl -fsSLO https://downloads.vfunction.com/cosign/vfunction-prod.pub     # the vFunction public key
 
-mkdir pkg && tar xzf <package file> -C pkg && cd pkg     # .zip: unzip <package file> -d pkg
+FILE=$(ls "$PACKAGE".v5.2.2284.*)                  # the downloaded package (PACKAGE as in step 2)
+mkdir pkg && case $FILE in *.zip) unzip -q "$FILE" -d pkg ;; *) tar xzf "$FILE" -C pkg ;; esac && cd pkg
 m=$(find . -name VFUNCTION-SHA256SUMS | sed 's|^\./||')
 
 # 1. the file list is signed by vFunction ("Verified OK")
@@ -109,11 +110,11 @@ Edit `config/installation.yaml`. The file documents every option in its comments
 ```yaml
 server:
   host: "https://vfunction.example.com"     # the URL users open; must start with http:// or https://
-  org_name: "<your organization>"
+  org_name: "Example Inc"                   # your organization's name
   admin:
-    email: "<admin email>"
-    name: "<admin name>"
-    password: "<admin password>"
+    email: "admin@example.com"              # the first admin user: its email
+    name: "Jane Doe"                        # its name
+    password: "Vfunction@2027"              # its password: choose your own (rules below)
   upgrade: "WithOperator"                   # keep it: the server is upgraded together with the operator
   ingress:
     use_ingress: "Yes"
@@ -170,7 +171,7 @@ Point the DNS name of `host` to that address, then open the URL and sign in with
   `install-cluster-prerequisites.sh` of the new package first.
 - **Restart the server** (for example after rotating a certificate): `./restart-server.sh -n vfunction`.
 - **Logs for vFunction support:** `./scripts/collect-logs.sh -n vfunction` creates one archive, without Secrets.
-- **Uninstall:** `kubectl -n vfunction delete vfunctionserver <name>` removes the server but keeps its data (the
+- **Uninstall:** `kubectl -n vfunction delete vfunctionserver --all` removes the server but keeps its data (the
   persistent volumes and the data Secrets). Deleting those, or the namespace, deletes all the vFunction data.
 
 ## Get notified of new versions

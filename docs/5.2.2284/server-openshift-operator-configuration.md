@@ -241,12 +241,12 @@ Core server configuration options.
 - **Description:** Custom Docker registry URL for pulling images (for offline/air-gapped installations).
 - **Example Values:** `"registry.company.com:5000"`, `"quay.io/myorg"`
 - **Default:** Empty (uses default registry)
-- **Note:** For OpenShift internal registry, use format: `image-registry.openshift-image-registry.svc:5000/<namespace>`
+- **Note:** For OpenShift internal registry, use format: `image-registry.openshift-image-registry.svc:5000/vfunction`
 
 ### `server.custom_image_pull_secret`
 - **Type:** String
 - **Description:** Kubernetes/OpenShift secret name for authenticating with custom Docker registry.
-  Leave empty when the registry needs no authentication (`offline/init.sh -r <registry> -s none`).
+  Leave empty when the registry needs no authentication (`offline/init.sh -r registry.example.com/vfunction -s none`).
 - **Example Values:** `"regcred"`, `"pull-secret"`
 - **Default:** Empty
 - **Note:** The secret must exist in the target namespace before installation.
@@ -1056,7 +1056,7 @@ server:
 
 OTLP on dedicated nodes with `vfuction=otlp` label, and all other services on nodes with `vfuction=general` label:
 
-(Adding a new node's label: kubectl label nodes <node-name> key=value, i.e. kubectl label nodes node-1 vfunction=otlp)
+(Adding a label to a node: `kubectl label nodes node-1 vfunction=otlp`)
 
 ```yaml
 server:
@@ -1239,12 +1239,13 @@ Security and network policies configuration.
   - The installation script checks that the Secret exists and contains all the required keys.
 - **Required keys:** `ADMIN_PASSWORD`, `MYSQL_PASSWORD`, `MYSQL_RO_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `CLIENT_ID`, `CLIENT_SECRET`, `APP_CLIENT_ID`, `APP_CLIENT_SECRET`, `BROWSER_KEY`, `CONTROLLERS_KEY`, `MANAGEMENT_KEY`, `STORAGE_PRIVATE_KEY`, `SSH_SERVER_PRIVATE_KEY` (PEM RSA keys).
 - **Additional keys, when the feature is used:** `OIDC_CLIENT_SECRET` (external authentication), `AWS_SECRET_ACCESS_KEY` (measurements in S3), `AWS_S3_SECRET` (MySQL backups to S3), and optionally the fluentd output credentials `CORALOGIX_PRIVATE_KEY`, `GRAFANA_LOKI_PASSWORD`, `OPENSEARCH_PASSWORD`, `DATADOG_API_KEY` (an output is enabled when its key is present).
-- **Note:** Use `existing_secret` for new installations only, and create the Secret before installing. Don't set it on an installed server: the server keeps the credentials it generated at the first installation in its database, and a new Secret (for example from `create-secret.sh`, which generates new values) doesn't match them. Never change `CLIENT_ID`, `CLIENT_SECRET`, `APP_CLIENT_*` or `*_KEY` afterwards, because they are written into the database during the first installation. Changing the Secret does not restart the pods, so restart them after a rotation: `./restart-server.sh -n <namespace>` (it restarts all the server Deployments and waits until they are ready), or set `security.use_reloader: "Yes"`.
+- **Note:** Use `existing_secret` for new installations only, and create the Secret before installing. Don't set it on an installed server: the server keeps the credentials it generated at the first installation in its database, and a new Secret (for example from `create-secret.sh`, which generates new values) doesn't match them. Never change `CLIENT_ID`, `CLIENT_SECRET`, `APP_CLIENT_*` or `*_KEY` afterwards, because they are written into the database during the first installation. Changing the Secret does not restart the pods, so restart them after a rotation: `./restart-server.sh -n vfunction` (it restarts all the server Deployments and waits until they are ready), or set `security.use_reloader: "Yes"`.
 - **Creating the Secret:** `scripts/create-secret.sh` in the installation package generates all the required keys (passwords, UUIDs, keys, PEM RSA keys with `ssh-keygen`). Run it once per installation:
   ```bash
-  ./scripts/create-secret.sh -n <namespace> -p '<admin-password>' [-s vfunction-server-secrets] [-o <oidc-client-secret>]
-  ./scripts/create-secret.sh -n <namespace> -p '<admin-password>' -d > secret.yaml   # print the Secret manifest only
-  ./scripts/create-secret.sh -p '<admin-password>' -j > vfunction-secrets.json     # print a JSON object for a secret manager (External Secrets Operator, dataFrom.extract)
+  read -rsp 'Admin password: ' ADMIN_PASSWORD; echo     # the password of the first admin user (it can't be changed later)
+  ./scripts/create-secret.sh -n vfunction -p "$ADMIN_PASSWORD" [-s vfunction-server-secrets] [-o "$OIDC_CLIENT_SECRET"]
+  ./scripts/create-secret.sh -n vfunction -p "$ADMIN_PASSWORD" -d > secret.yaml   # print the Secret manifest only
+  ./scripts/create-secret.sh -p "$ADMIN_PASSWORD" -j > vfunction-secrets.json     # print a JSON object for a secret manager (External Secrets Operator, dataFrom.extract)
   aws secretsmanager create-secret --name vfunction/prod/app --secret-string file://vfunction-secrets.json   # e.g. AWS Secrets Manager
   vault kv put secret/vfunction/prod/app @vfunction-secrets.json                     # e.g. HashiCorp Vault
   rm vfunction-secrets.json                                                          # all the credentials in plain text
@@ -1263,7 +1264,7 @@ Security and network policies configuration.
 - **Description:** `"Yes"` adds the annotation `secret.reloader.stakater.com/reload` to all Deployments, so [Stakater Reloader](https://github.com/stakater/Reloader) restarts them together when one of the watched Secrets changes. Watched: `rotatable_secret` (or `existing_secret`, if no `rotatable_secret` is set), `tls.existing_secret` and `authentication.ca_root_existing_secret`.
 - **Example Values:** `"Yes"`, `"No"`
 - **Default:** `"No"`
-- **Note:** Requires Stakater Reloader in the cluster and at least one of these existing Secrets. Credentials are read only when a pod starts, so without a restart a rotation has no effect, or reaches only some of the pods. Without Reloader, restart them with `./restart-server.sh -n <namespace>`.
+- **Note:** Requires Stakater Reloader in the cluster and at least one of these existing Secrets. Credentials are read only when a pod starts, so without a restart a rotation has no effect, or reaches only some of the pods. Without Reloader, restart them with `./restart-server.sh -n vfunction`.
 
 ### `server.security.proxy.http_proxy`
 - **Type:** String
@@ -1491,17 +1492,17 @@ The configuration file is `config/installation.yaml` in the extracted package (`
 
 ```bash
 cd vfunction-server-for-openshift
-./install.sh -n <namespace> -i <instance-name>
+./install.sh -n vfunction -i vfunction-server
 ```
 
 ### Dry Run (Preview Generated YAML)
 ```bash
-./install.sh -n <namespace> -i <instance-name> -d
+./install.sh -n vfunction -i vfunction-server -d
 ```
 
 ### Upgrade Existing Installation
 ```bash
-./upgrade.sh -n <namespace> -i <instance-name>
+./upgrade.sh -n vfunction -i vfunction-server
 ```
 
 `upgrade.sh` (from the new package) upgrades the **operator**; the operator then upgrades the **vFunction server
@@ -1520,7 +1521,7 @@ installation / upgrade, and nothing is deployed.
 - **`--skip-image-verification`** (`install.sh`, `upgrade.sh`, `offline/load-offline-images.sh`) skips the check. Not
   recommended: use it only once you know why the check failed.
 - To check the images yourself, read their SBOMs, or enforce the signatures in the cluster with Kyverno, see "Verify the images" in the release notes and the [installation guide](server-openshift-operator.md#3-verify-the-package-recommended).
-The images on `registry.connect.redhat.com` keep their signatures on Docker Hub (`docker.io/vfunction/<image>-ubi`,
+The images on `registry.connect.redhat.com` keep their signatures on Docker Hub (`docker.io/vfunction/vfunction-nginx-ubi` and the other `-ubi` images,
 `docker.io/vfunction/vfunction-server-operator-openshift`), so the check of these images needs access to Docker Hub.
 
 ---
@@ -1583,18 +1584,19 @@ For air-gapped OpenShift clusters:
 
 4. **Create pull secret in namespace:**
    ```bash
+   read -rp 'Registry user: ' REGISTRY_USER; read -rsp 'Registry password: ' REGISTRY_PASSWORD; echo
    oc create secret docker-registry pull-secret \
      --docker-server=registry.company.com:5000 \
-     --docker-username=<username> \
-     --docker-password=<password> \
-     -n <namespace>
+     --docker-username="$REGISTRY_USER" \
+     --docker-password="$REGISTRY_PASSWORD" \
+     -n vfunction
    ```
 
 ---
 
 ## Important Notes
 
-**Logs for support:** `./scripts/collect-logs.sh -n <namespace>` collects the state and the logs of the
+**Logs for support:** `./scripts/collect-logs.sh -n vfunction` collects the state and the logs of the
 installation into one `.tgz` (read-only; no Secrets, no ConfigMaps; the VfunctionServer with its secret values replaced by `*****`).
 
 1. **Namespace:** The namespace must be specified and will be created if it doesn't exist.

@@ -2,7 +2,7 @@
 
 _For vFunction 5.2.2284. Last updated 2027-01-01._
 
-This document is a complete reference for the configuration options used by the vFunction controller installation on **Windows** (`vfunction-controller-windows-installation.v<version>.zip`, installed with `install.ps1`).
+This document is a complete reference for the configuration options used by the vFunction controller installation on **Windows** (`vfunction-controller-windows-installation.v$Version.zip`, installed with `install.ps1`).
 
 For other platforms, see: [Linux](controller-linux-configuration.md), [Alpine](controller-alpine-configuration.md), [Restricted (legacy Linux)](controller-restricted-linux-configuration.md).
 
@@ -13,15 +13,24 @@ For other platforms, see: [Linux](controller-linux-configuration.md), [Alpine](c
 - **Type** – `java` or `dotnet`.
 - The package ships two instances in **agent** mode: `default-java` and `default-dotnet`. Create more with:
   ```powershell
-  .\create-instance.ps1 -instance <name> -type <java|dotnet> -agentMode true
-  .\create-instance.ps1 -instance <name> -type <java|dotnet> -viperMode true
+  .\create-instance.ps1 -instance $Instance -type dotnet -agentMode true   # -type java for Java
+  .\create-instance.ps1 -instance $Instance -type dotnet -viperMode true   # -type java for Java
   ```
 - Configuration files:
   - `installation.yaml` – per instance.
   - `global.yaml` – shared by all instances.
   - `client_certificate.crt` / `client_certificate.key` – per instance, optional (mTLS). On Windows these are **separate files**, not YAML keys.
 
-In the paths below, `<root>` is the folder where the package's `vfunction` folder was extracted (normally `C:\vfunction`).
+In the commands and paths below, `$Root` is the vFunction folder (normally `C:\vfunction`), `$LogDir` the logs folder
+(`$Root\log`, or `general.custom_logs_folder`), `$Instance` the name of an instance and `$Version` the version of the
+package, as in its file name. Set them in PowerShell to run the commands as they are, for example:
+
+```powershell
+$Version = '5.2.2284'
+$Instance = 'orders-agent'
+$Root = 'C:\vfunction'
+$LogDir = "$Root\log"
+```
 
 ## Requirements for the .NET agent
 
@@ -46,7 +55,7 @@ From the vFunction knowledge base ([Java Windows dynamic agent prerequisites](ht
 - **Network:** the machine must reach the vFunction server on the port the server uses (80 or 443).
 - **Startup time:** the agent can slow down the application's startup. If something restarts the application when it starts too slowly, double that timeout.
 - **JVM options:** know where the application's JVM options (or environment variables) are set. The agent's arguments from `vmargs-examples` are added there.
-- **Permissions:** the account that runs the Java application (for example the account of the Tomcat service) needs Full Access to `<root>` and everything below it ([KB](https://kb.vfunction.com/installations/general-troubleshooting/mono-dynamic-agent/java/host/windows)).
+- **Permissions:** the account that runs the Java application (for example the account of the Tomcat service) needs Full Access to `$Root` and everything below it ([KB](https://kb.vfunction.com/installations/general-troubleshooting/mono-dynamic-agent/java/host/windows)).
 
 ## Configuration Options Tree
 
@@ -141,9 +150,9 @@ From the vFunction knowledge base ([Java Windows dynamic agent prerequisites](ht
 
 ### `general.custom_logs_folder`
 - **Type:** String (path)
-- **Description:** Custom folder for all controller logs (installation log and per-instance logs under `instances\<instance>\`). It's applied to the agent log path in the .NET agent `conf.json`, the Java `vmargs-examples`, the viper service `logpath`, the Java viper `-Dlogs_dir`, and the .NET viper `nlog.config`.
+- **Description:** Custom folder for all controller logs (installation log and per-instance logs under `instances\$Instance\`). It's applied to the agent log path in the .NET agent `conf.json`, the Java `vmargs-examples`, the viper service `logpath`, the Java viper `-Dlogs_dir`, and the .NET viper `nlog.config`.
 - **Example Values:** `"D:\vfunction-logs"`
-- **Default:** `<root>\log`
+- **Default:** `$Root\log`
 
 ### `general.custom_sleep_after_service_start`
 - **Type:** Integer (seconds)
@@ -176,7 +185,7 @@ From the vFunction knowledge base ([Java Windows dynamic agent prerequisites](ht
 ### `viper.use_machine_java_for_viper`
 - **Type:** Boolean or String (path)
 - **Description:** Which Java runtime runs a Java viper instance.
-  - `false` – the bundled OpenJ9 JRE (`<root>\j9\jre\bin\java.exe`).
+  - `false` – the bundled OpenJ9 JRE (`$Root\j9\jre\bin\java.exe`).
   - `true` – the `java.exe` found in `PATH`.
   - `C:\path\to\bin\java.exe` – this Java binary.
 
@@ -254,15 +263,15 @@ From the vFunction knowledge base ([Java Windows dynamic agent prerequisites](ht
 
 ### `controller.json_auth`
 - **Type:** Boolean
-- **Description:** Sets the `json_auth` flag in the generated `conf.json`: the token requests to the server are sent as `application/json` instead of `application/x-www-form-urlencoded`. Use it when a proxy between the application and the server accepts only `application/json` and the token request fails with `400 Bad Request` ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/dotnet/controller-send-token-as-json)). Apply it with `upgrade.ps1 -instances <instance>`. Change it only when instructed by vFunction support.
+- **Description:** Sets the `json_auth` flag in the generated `conf.json`: the token requests to the server are sent as `application/json` instead of `application/x-www-form-urlencoded`. Use it when a proxy between the application and the server accepts only `application/json` and the token request fails with `400 Bad Request` ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/dotnet/controller-send-token-as-json)). Apply it with `upgrade.ps1 -instances $Instance`. Change it only when instructed by vFunction support.
 - **Default:** `false`
 - **Note:** Not in the template.
 
 ### Client certificate files
 For mutual TLS with the server, put PEM files at:
 ```
-<root>\config\installation\instances\<instance>\client_certificate.crt
-<root>\config\installation\instances\<instance>\client_certificate.key
+$Root\config\installation\instances\$Instance\client_certificate.crt
+$Root\config\installation\instances\$Instance\client_certificate.key
 ```
 The package ships them empty. When both files have content, they're used for the connectivity check and referenced from `client_cert_path`/`client_key_path` in the agent/viper `conf.json`. They're backed up and restored on upgrade. The `controller.client_certificate` YAML block used on Linux isn't supported on Windows.
 
@@ -313,7 +322,7 @@ Instances that should connect to the **same application** on the server, for exa
 
 ## Agent Section — Java
 
-**Applies to:** agent mode, Java. Generated files: `<root>\config\agent\instances\<instance>\{conf.json, instrconf.json, native-conf.json, vfunction-runtime-override.properties, vmargs-examples\}`.
+**Applies to:** agent mode, Java. Generated files: `$Root\config\agent\instances\$Instance\{conf.json, instrconf.json, native-conf.json, vfunction-runtime-override.properties, vmargs-examples\}`.
 
 ### `agent.application_server`
 - **Type:** String (Required for Java agent)
@@ -368,10 +377,10 @@ Instances that should connect to the **same application** on the server, for exa
 
 ### `agent.application_name`
 - **Type:** String
-- **Description:** IIS application pool to profile. Sets the agent `cmd` filter to `C:\Windows\<dir>\inetsrv\w3wp.exe -ap "<application_name>"`, where `<dir>` comes from `agent.architecture`. Ignored if `agent.application_command` is set.
+- **Description:** IIS application pool to profile. Sets the agent `cmd` filter to `C:\Windows\System32\inetsrv\w3wp.exe -ap "OrdersAppPool"` for `application_name: OrdersAppPool` (`SysWOW64` instead of `System32`, depending on `agent.architecture`). Ignored if `agent.application_command` is set.
 - **Example Values:** `"OrdersAppPool"`
 
-> **In-process hosting only.** This filter matches the IIS worker process (`w3wp.exe`), so it fits .NET Framework apps and ASP.NET Core apps hosted **in-process** (`hostingModel="inprocess"`). With ASP.NET Core **out-of-process** hosting, IIS starts the app as a separate `dotnet.exe` or `<app>.exe` process, so this filter probably never matches. For these apps, set [`agent.application_command`](#agentapplication_command) to the app's full command line, or leave both fields empty to remove the filter. `cmd` must match the process's command line exactly (see [`agent.application_command`](#agentapplication_command)). We haven't confirmed whether the child process gets the app-pool variables, so check out-of-process setups with vFunction support.
+> **In-process hosting only.** This filter matches the IIS worker process (`w3wp.exe`), so it fits .NET Framework apps and ASP.NET Core apps hosted **in-process** (`hostingModel="inprocess"`). With ASP.NET Core **out-of-process** hosting, IIS starts the app as a separate `dotnet.exe` or `Orders.exe` (the app's own executable) process, so this filter probably never matches. For these apps, set [`agent.application_command`](#agentapplication_command) to the app's full command line, or leave both fields empty to remove the filter. `cmd` must match the process's command line exactly (see [`agent.application_command`](#agentapplication_command)). We haven't confirmed whether the child process gets the app-pool variables, so check out-of-process setups with vFunction support.
 
 ### `agent.architecture`
 - **Type:** String
@@ -402,7 +411,7 @@ Instances that should connect to the **same application** on the server, for exa
 
 ### `agent.disable_db` / `disable_files` / `disable_sockets`
 - **Type:** Boolean
-- **Description:** Disable the agent's tracking of database calls, file access or socket access (`tracking_conf.db` / `files` / `sockets` set to `false` in `conf.json`). Use them only when vFunction support asks for it, for example to find which component causes high CPU or memory ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/dotnet/how-to-disable-db-file-socket-tracking)). Apply them with `upgrade.ps1 -instances <instance>`, then restart the application. Set them here rather than in `conf.json`, because `install.ps1` and `upgrade.ps1` regenerate `conf.json`.
+- **Description:** Disable the agent's tracking of database calls, file access or socket access (`tracking_conf.db` / `files` / `sockets` set to `false` in `conf.json`). Use them only when vFunction support asks for it, for example to find which component causes high CPU or memory ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/dotnet/how-to-disable-db-file-socket-tracking)). Apply them with `upgrade.ps1 -instances $Instance`, then restart the application. Set them here rather than in `conf.json`, because `install.ps1` and `upgrade.ps1` regenerate `conf.json`.
 - **Default:** `false` (everything is tracked)
 
 ### Running next to other .NET profilers
@@ -412,8 +421,8 @@ Instances that should connect to the **same application** on the server, for exa
 - **Dynatrace OneAgent:** disable it for this application only, by adding these variables to the application's environment (for IIS, to the application pool next to the vFunction variables): `COMPlus_ReadyToRun=0`, `DT_AGENTACTIVE=true`, `DT_DISABLE_AGENT=true`. Or use the vFunction multiplexer to run both ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/dotnet/dynatrace-prevents-agent-hook)).
 - **Datadog:** set `agent.enable_rejit: true`, keep only `VF_AGENT_CONF_LOCATION` and `DOTNET_TailCallOpt=0` on the application, and register the vFunction profiler in Datadog's `loader.conf` ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/dotnet/how-to-install-dotnet-agent-in-parallel-with-datadog)):
   ```
-  CUSTOM;{cd7d4b53-96c8-4552-9c11-6e41df8eab8a};win-x64;<root>\agent\vfagent.net.dll
-  CUSTOM;{cd7d4b53-96c8-4552-9c11-6e41df8eab8a};win-x86;<root>\agent\vfagent.net.x86.dll
+  CUSTOM;{cd7d4b53-96c8-4552-9c11-6e41df8eab8a};win-x64;$Root\agent\vfagent.net.dll
+  CUSTOM;{cd7d4b53-96c8-4552-9c11-6e41df8eab8a};win-x86;$Root\agent\vfagent.net.x86.dll
   ```
 - **Other profilers:** switch between them and the vFunction agent with a flag in the start script of the application, so that only one of them is enabled at a time.
 
@@ -421,7 +430,7 @@ Instances that should connect to the **same application** on the server, for exa
 
 ## Viper Section — Java
 
-**Applies to:** viper mode, Java. Runs as the `viper-<instance>` Windows service, display name `vFunction Viper <instance>` (or a process, with `-runAsServices false`).
+**Applies to:** viper mode, Java. Runs as the `viper-$Instance` Windows service, display name `vFunction Viper orders-viper` (for the instance `orders-viper`) (or a process, with `-runAsServices false`).
 
 **Stored procedures:** the database connection for the stored procedure analysis isn't set in `installation.yaml`. Set it in the vFunction UI, on the controllers screen under **Advanced** > **DB connection**.
 
@@ -466,7 +475,7 @@ Instances that should connect to the **same application** on the server, for exa
 
 ## Viper Section — .NET
 
-**Applies to:** viper mode, .NET (`<root>\viper\dotnet\Viper.net.exe`).
+**Applies to:** viper mode, .NET (`$Root\viper\dotnet\Viper.net.exe`).
 
 **Stored procedures:** the database connection for the stored procedure analysis isn't set in `installation.yaml`. Set it in the vFunction UI, on the controllers screen under **Advanced** > **DB connection**.
 
@@ -488,23 +497,23 @@ The naming is the same as on Linux: `.` and `-` become `_`, upper-cased. Environ
 
 | File | Pattern | Example |
 |------|---------|---------|
-| `global.yaml` | `VF_GLOBAL_<SECTION>_<KEY>` | `VF_GLOBAL_PROXY_HTTPS_PROXY` |
-| `installation.yaml` | `VF_CONTROLLER_<INSTANCE>_<SECTION>_<KEY>` | `VF_CONTROLLER_DEFAULT_DOTNET_CONTROLLER_HOST`, `VF_CONTROLLER_ORDERS_VIPER_VIPER_SPRING_ROOT_BEAN_CLASSES` |
+| `global.yaml` | `VF_GLOBAL_` + section + `_` + key | `VF_GLOBAL_PROXY_HTTPS_PROXY` |
+| `installation.yaml` | `VF_CONTROLLER_` + instance + `_` + section + `_` + key | `VF_CONTROLLER_DEFAULT_DOTNET_CONTROLLER_HOST`, `VF_CONTROLLER_ORDERS_VIPER_VIPER_SPRING_ROOT_BEAN_CLASSES` |
 
 - The scopes are read in this order, and the first one that has the variable wins: **Process** (for example `$env:NAME = ...` in the same PowerShell window), **User** (of the account that runs the script), **Machine**. This is the same order Windows uses for a new process: a User value overrides a Machine value with the same name.
 - User variables are those of the account that runs the script. If you elevate with another account's credentials, or run the script from a scheduled task or an automation account, set the variables for that account or in the **Machine** scope.
-- For each variable that overrides the file, the script logs `Using environment variable <NAME> (<scope> scope) instead of the configuration file.` The value isn't logged.
+- For each variable that overrides the file, the script logs `Using environment variable VF_CONTROLLER_DEFAULT_DOTNET_CONTROLLER_CLIENT_SECRET (Machine scope) instead of the configuration file.` (with the variable and its scope) The value isn't logged.
 - List options take a **comma-separated** value (including `controller.tags`).
 
 ---
 
 ## Scripts Reference
 
-All scripts are in `<root>\controller-installation\`. If Windows blocks them, see [Troubleshooting: Scripts Blocked by Windows](#troubleshooting-scripts-blocked-by-windows). Every run is appended to `<logs folder>\controller-installation.log`.
+All scripts are in `$Root\controller-installation\`. If Windows blocks them, see [Troubleshooting: Scripts Blocked by Windows](#troubleshooting-scripts-blocked-by-windows). Every run is appended to `$LogDir\controller-installation.log`.
 
-**Administrator rights** (an elevated PowerShell: right-click PowerShell > **Run as administrator**) are needed only for instances that run viper as a Windows service, which is the default for viper mode. For these instances, `install.ps1`, `upgrade.ps1`, `restart-controller.ps1` and `delete-instance.ps1` stop before changing anything if they don't run as Administrator, and print `ERROR: Instance(s) <names> run viper as a Windows service, which needs Administrator rights.` Agent-mode instances, and viper instances installed with `-runAsServices false` (viper runs as a process), don't need Administrator rights. Without them, extract the package to a folder that your account can write to.
+**Administrator rights** (an elevated PowerShell: right-click PowerShell > **Run as administrator**) are needed only for instances that run viper as a Windows service, which is the default for viper mode. For these instances, `install.ps1`, `upgrade.ps1`, `restart-controller.ps1` and `delete-instance.ps1` stop before changing anything if they don't run as Administrator, and print `ERROR: Instance(s) orders-viper run viper as a Windows service, which needs Administrator rights.` Agent-mode instances, and viper instances installed with `-runAsServices false` (viper runs as a process), don't need Administrator rights. Without them, extract the package to a folder that your account can write to.
 
-> **Attaching the .NET agent to the application usually needs Administrator rights, even in agent mode.** The scripts don't change your application: you add the variables from `vmargs-examples` yourself. For an IIS web app (`appcmd`, IIS Manager's Configuration Editor or `C:\Windows\System32\inetsrv\config\applicationHost.config`, then recycling the application pool or `iisreset`) and for a Windows service (the `Environment` value under `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\<ServiceName>`, then restarting the service), this step needs an elevated prompt. Only an application that you start yourself, from a command line or a start script (the `standard-executables` example), can be attached without Administrator rights.
+> **Attaching the .NET agent to the application usually needs Administrator rights, even in agent mode.** The scripts don't change your application: you add the variables from `vmargs-examples` yourself. For an IIS web app (`appcmd`, IIS Manager's Configuration Editor or `C:\Windows\System32\inetsrv\config\applicationHost.config`, then recycling the application pool or `iisreset`) and for a Windows service (the `Environment` value under `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\OrdersService` (the service's name, as `Get-Service` shows it), then restarting the service), this step needs an elevated prompt. Only an application that you start yourself, from a command line or a start script (the `standard-executables` example), can be attached without Administrator rights.
 
 PowerShell parameters take string values, so switches are written `-scriptMode true`, not `-scriptMode` alone.
 
@@ -523,7 +532,7 @@ PowerShell parameters take string values, so switches are written `-scriptMode t
 Set-ExecutionPolicy -Scope Process Bypass -Force
 
 # Extract the package (creates C:\vfunction)
-Expand-Archive vfunction-controller-windows-installation.v<version>.zip -DestinationPath C:\
+Expand-Archive vfunction-controller-windows-installation.v$Version.zip -DestinationPath C:\
 cd C:\vfunction\controller-installation
 
 .\create-instance.ps1 -instance orders -type dotnet -agentMode true           # 1. create
@@ -550,12 +559,12 @@ pwsh -ExecutionPolicy Bypass -File C:\vfunction\controller-installation\install.
 
 ### `create-instance.ps1`
 
-Creates a new instance: copies the template for the chosen mode and type to `<root>\config\installation\instances\<instance>\installation.yaml`, creates empty `client_certificate.crt/.key` placeholders, and records the mode. Edit the file and then run `install.ps1`.
+Creates a new instance: copies the template for the chosen mode and type to `$Root\config\installation\instances\$Instance\installation.yaml`, creates empty `client_certificate.crt/.key` placeholders, and records the mode. Edit the file and then run `install.ps1`.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `-instance <name>` | Instance name (letters, digits, `.`, `-`, `_`; can't start or end with `.`; other names are rejected). Prompted for if missing | – |
-| `-type <java\|dotnet>` | Instance type (any other value is rejected). Prompted for if missing | – |
+| `-instance` | Instance name (letters, digits, `.`, `-`, `_`; can't start or end with `.`; other names are rejected). Prompted for if missing | – |
+| `-type` | Instance type (any other value is rejected). Prompted for if missing | – |
 | `-agentMode true` | Agent mode (exactly one of the two modes is required; prompted for if missing) | – |
 | `-viperMode true` | Viper mode | – |
 
@@ -566,21 +575,21 @@ Creates a new instance: copies the template for the chosen mode and type to `<ro
 
 `default-java` and `default-dotnet` (agent mode) already exist in the package.
 
-The script refuses to create an instance that already exists, so an existing `installation.yaml` is never overwritten. To change an existing instance, edit its `installation.yaml` and run `upgrade.ps1 -instances <name>`. To recreate it, run `delete-instance.ps1 -instance <name>` first.
+The script refuses to create an instance that already exists, so an existing `installation.yaml` is never overwritten. To change an existing instance, edit its `installation.yaml` and run `upgrade.ps1 -instances $Instance`. To recreate it, run `delete-instance.ps1 -instance $Instance` first.
 
 ### `install.ps1`
 
 Installs one instance. It validates `installation.yaml`, checks the connection to the server, optionally [creates the application](#server-application-section), and generates the agent or viper configuration.
 - **Agent mode:** nothing is started. Configure your application (IIS, service, executable or JVM) with the generated `vmargs-examples` (the path is printed at the end).
-- **Viper mode:** the `viper-<instance>` Windows service (display name `vFunction Viper <instance>`; WinSW, automatic start, restarts on failure) is created and started, or a hidden process with `-runAsServices false`. Check it with `Get-Service viper-<instance>`.
+- **Viper mode:** the `viper-$Instance` Windows service (display name `vFunction Viper orders-viper` (for the instance `orders-viper`); WinSW, automatic start, restarts on failure) is created and started, or a hidden process with `-runAsServices false`. Check it with `Get-Service "viper-$Instance"`.
 
 Running it on an instance that's already installed asks for a confirmation (unless `-scriptMode true` is used), then regenerates the instance's files like `upgrade.ps1`. It deletes only the instance's cached server configuration (`dynConf.json`), which is downloaded again from the server.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `-instance <name>` | Instance to install | `default-java` (asks for confirmation; fails in script mode) |
-| `-serverUsername <email>` | Server user for automatic application creation | – |
-| `-serverPassword <password>` | Password for `-serverUsername` (prompted for if missing) | – |
+| `-instance` | Instance to install | `default-java` (asks for confirmation; fails in script mode) |
+| `-serverUsername` | Server user for automatic application creation | – |
+| `-serverPassword` | Password for `-serverUsername` (prompted for if missing) | – |
 | `-scriptMode true` | Non-interactive: no logo, no prompts | `false` |
 | `-runAsServices false` | Run viper as a plain process instead of a Windows service. Remembered for later upgrades/restarts | `true` |
 | `-noServices true` | Skip the connectivity check, application creation and service start | `false` |
@@ -596,13 +605,13 @@ Running it on an instance that's already installed asks for a confirmation (unle
 
 Re-applies the configuration of the installed instances. Use it for both of these:
 - **After you edit** `installation.yaml` or `global.yaml` of an installed instance.
-- **After you extract a new package** over `<root>`. Your settings and client certificate files are restored from the backup, the agent/viper binaries are updated, and the configuration is regenerated.
+- **After you extract a new package** over `$Root`. Your settings and client certificate files are restored from the backup, the agent/viper binaries are updated, and the configuration is regenerated.
 
 For each instance it validates the configuration, checks the connection to the server, regenerates the files and restarts the viper service/process. Restart your applications afterwards so that they load the upgraded agent.
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `-instances <a,b,...>` | Instances to upgrade (PowerShell array) | all installed instances (always all right after a new package is extracted) |
+| `-instances` | Instances to upgrade (PowerShell array) | all installed instances (always all right after a new package is extracted) |
 | `-scriptMode true` | Don't print the logo / prompts | `false` |
 
 ```powershell
@@ -610,7 +619,7 @@ For each instance it validates the configuration, checks the connection to the s
 .\upgrade.ps1 -instances orders,orders-viper
 
 # Upgrade to a new version
-Expand-Archive vfunction-controller-windows-installation-<new-version>.zip -DestinationPath C:\ -Force
+Expand-Archive vfunction-controller-windows-installation.v$Version.zip -DestinationPath C:\ -Force
 C:\vfunction\controller-installation\upgrade.ps1 -scriptMode true
 ```
 
@@ -620,7 +629,7 @@ Restarts the viper service (or process) of installed instances, after checking t
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `-instances <a,b,...>` | Instances to restart | all installed instances |
+| `-instances` | Instances to restart | all installed instances |
 | `-scriptMode true` | Don't print the logo | `false` |
 
 ```powershell
@@ -629,11 +638,11 @@ Restarts the viper service (or process) of installed instances, after checking t
 
 ### `delete-instance.ps1`
 
-Stops and uninstalls the instance's viper service (or process), and removes the instance: its configuration, generated files, data and logs. The backup under `<root>\config\installation\backup\instances\<instance>\` is kept. **There's no confirmation prompt.**
+Stops and uninstalls the instance's viper service (or process), and removes the instance: its configuration, generated files, data and logs. The backup under `$Root\config\installation\backup\instances\$Instance\` is kept. **There's no confirmation prompt.**
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `-instance <name>` | Instance to delete. Prompted for if missing | – |
+| `-instance` | Instance to delete. Prompted for if missing | – |
 
 ```powershell
 .\delete-instance.ps1 -instance orders-viper
@@ -641,14 +650,14 @@ Stops and uninstalls the instance's viper service (or process), and removes the 
 
 **Removing an agent-mode instance:** the script doesn't change your application. The application is still configured to load the agent, so after deleting the instance, remove the settings you added from its `vmargs-examples`, then restart the application. The script prints a reminder with the exact settings for the instance type:
 - **.NET on IIS:** remove `VF_AGENT_CONF_LOCATION` and the profiler variables from the application pool's `<environmentVariables>` in `C:\Windows\System32\inetsrv\config\applicationHost.config`. For `version: dotnet` these are `CORECLR_PROFILER_PATH_64`, `CORECLR_PROFILER_PATH_32`, `CORECLR_ENABLE_PROFILING`, `CORECLR_PROFILER` and `DOTNET_TailCallOpt`. For `version: framework` they are `COR_PROFILER_PATH_64`, `COR_PROFILER_PATH_32`, `COR_ENABLE_PROFILING`, `COR_PROFILER` and `COMPlus_TailCallOpt`. Then run `iisreset` (or recycle the application pool).
-- **.NET Windows service:** remove the same variables from the `Environment` value under `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\<ServiceName>`, then restart the service.
+- **.NET Windows service:** remove the same variables from the `Environment` value under `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\OrdersService` (the service's name, as `Get-Service` shows it), then restart the service.
 - **.NET executable:** remove the same variables from the environment / start script of the process, then restart it.
 - **Java:** remove the `-agentpath:...\JVMTIAgent.dll...`, `-javaagent:...\runtime-agent.jar...` and `-Dcom.vfunction.logging.logFile=...` JVM arguments, then restart the application.
 
 ### `collect-logs.ps1`
 
-Collects everything vFunction support usually needs, for all instances, into `<version>-<timestamp>-controller-logs.zip`:
-- the installation log and the per-instance logs (including archived logs), from `<logs folder>` (`general.custom_logs_folder` is used if it's set),
+Collects everything vFunction support usually needs, for all instances, into a `.zip` named after the version and the time (`…-controller-logs.zip`):
+- the installation log and the per-instance logs (including archived logs), from `$LogDir` (`general.custom_logs_folder` is used if it's set),
 - each instance's generated `vfunction-runtime-override.properties`, `native-conf.json`, `instrconf.json`, `vmargs-examples`, agent `conf.json` (as `agent-conf.json`), and viper `conf.json`, `repo-conf.yaml`, `vfviper.xml` and `nlog.config`,
 - an `info` file per instance: mode, whether it's installed, service or process, `controller.name`, `controller.host`, type and the main agent settings, and the status of the viper service / process,
 - host information (`host-status`): Windows version, PowerShell version, memory, processors, and whether the script ran as Administrator.
@@ -659,7 +668,7 @@ The agent writes `vfagent.net.log` to the `%TEMP%` folder of the account that ru
 
 | Parameter | Description | Default |
 |-----------|-------------|---------|
-| `-outputDir <folder>` (or `-d <folder>`) | Existing folder for the zip file | `%TEMP%` of the account that runs the script |
+| `-outputDir` (or `-d`) | Existing folder for the zip file | `%TEMP%` of the account that runs the script |
 
 ```powershell
 .\collect-logs.ps1 -outputDir C:\support
@@ -786,10 +795,10 @@ viper:
 controller:
   name: my-controller
   host: https://vfunction.example.com
-  org_id: <org-id>
-  app_id: <app-id>
-  client_id: <client-id>
-  client_secret: <client-secret>
+  org_id: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+  app_id: f0e1d2c3-b4a5-6789-0abc-def123456789
+  client_id: 11111111-2222-3333-4444-555555555555
+  client_secret: my-client-secret
 ```
 Also required: `agent.application_server` (Java agent), and real paths in `viper.archives` / `viper.assemblies` (viper).
 
@@ -799,14 +808,14 @@ Also required: `agent.application_server` (Java agent), and real paths in `viper
 
 | File | Path |
 |------|------|
-| Instance configuration | `<root>\config\installation\instances\<instance>\installation.yaml` |
-| Client certificate | `<root>\config\installation\instances\<instance>\client_certificate.{crt,key}` |
-| Global configuration | `<root>\config\installation\global.yaml` |
-| Backups | `<root>\config\installation\backup\` |
-| Generated agent files | `<root>\config\agent\instances\<instance>\` |
-| Generated viper files | `<root>\config\viper\instances\<instance>\` |
-| Logs | `<root>\log\` (or `general.custom_logs_folder`) |
-| Templates (for new instances) | `<root>\controller-installation\stuff\installation\<mode>\<type>\installation.yaml` (mode: `agent`/`viper`, type: `java`/`dotnet`) |
+| Instance configuration | `$Root\config\installation\instances\$Instance\installation.yaml` |
+| Client certificate | `$Root\config\installation\instances\$Instance\client_certificate.{crt,key}` |
+| Global configuration | `$Root\config\installation\global.yaml` |
+| Backups | `$Root\config\installation\backup\` |
+| Generated agent files | `$Root\config\agent\instances\$Instance\` |
+| Generated viper files | `$Root\config\viper\instances\$Instance\` |
+| Logs | `$Root\log\` (or `general.custom_logs_folder`) |
+| Templates (for new instances) | `$Root\controller-installation\stuff\installation\agent\dotnet\installation.yaml`, and the same for the other modes and types (mode: `agent`/`viper`, type: `java`/`dotnet`) |
 
 ---
 
@@ -821,17 +830,17 @@ commands of the [installation guide](controller-windows.md#3-verify-the-package-
 3. **YAML parsing** uses the bundled PSYaml module. Line endings and trailing whitespace are normalized before parsing.
 4. **Windows paths**: In YAML, unquoted backslash paths (`C:\apps\x`) are fine. Inside double quotes, escape them (`"C:\\apps\\x"`).
 5. **Reinstalling** an installed instance asks for a confirmation (unless `-scriptMode true` is used) and regenerates its files, like `upgrade.ps1`. It deletes only the instance's cached server configuration (`dynConf.json`), which is downloaded again.
-6. **Secrets** are stored in plain text under `<root>\config`. Restrict access to that folder.
+6. **Secrets** are stored in plain text under `$Root\config`. Restrict access to that folder.
 
 ---
 
 ## Troubleshooting: the .NET agent doesn't load
 
-No `vfagent.net.log` in `<logs folder>\instances\<instance>\`, and no controller in the vFunction UI after the application was restarted with the variables from `vmargs-examples`. Check these, in this order ([KB](https://kb.vfunction.com/installations/general-troubleshooting/mono-dynamic-agent/dotnet/host/windows/agent-not-loading)):
+No `vfagent.net.log` in `$LogDir\instances\$Instance\`, and no controller in the vFunction UI after the application was restarted with the variables from `vmargs-examples`. Check these, in this order ([KB](https://kb.vfunction.com/installations/general-troubleshooting/mono-dynamic-agent/dotnet/host/windows/agent-not-loading)):
 
 1. **IIS: is there a worker process?** IIS starts the application pool's worker process (`w3wp.exe`) only when the application gets a request, and stops it when it's idle. Send a request to the application, then check **Worker Processes** in IIS Manager.
 2. **`%TEMP%\vfagent.net.log`.** If the agent can't write to its log folder, it writes the log to the `%TEMP%` folder **of the account that runs the application** (for IIS, the application pool identity). The log shows errors such as a DLL that can't be read, or a `cmd` filter (`agent.application_name` / `agent.application_command`) that doesn't match the process.
-3. **Permissions:** the account that runs the application must be able to read `<root>\agent\` and `<root>\config\agent\instances\<instance>\`, and write to the log folder.
+3. **Permissions:** the account that runs the application must be able to read `$Root\agent\` and `$Root\config\agent\instances\$Instance\`, and write to the log folder.
 4. **The variables:** a typo, or variables that don't match the runtime: .NET 6/7/8 uses `CORECLR_*` and `DOTNET_TailCallOpt`, .NET Framework uses `COR_*` and `COMPlus_TailCallOpt`. If you aren't sure which runtime the application uses, set both sets. If the paths still aren't found, try double backslashes in them.
 5. **Another profiler:** see [Running next to other .NET profilers](#running-next-to-other-net-profilers).
 6. **Microsoft Sysinternals tools:**
@@ -847,13 +856,13 @@ For high CPU with the agent, compare the application's CPU and memory with the a
 
 The application was restarted with the arguments from `vmargs-examples`, but the agent doesn't work or the controller doesn't appear in the vFunction UI. Check these, in this order ([KB](https://kb.vfunction.com/installations/general-troubleshooting/mono-dynamic-agent/java/host/windows)):
 
-1. **Permissions:** find the account that runs the application, stop the application, give that account Full Access to `<root>` and everything below it, and start the application again.
-2. **The arguments:** use the file in `<root>\config\agent\instances\<instance>\vmargs-examples\` that matches `agent.application_server`, and copy its text exactly. The arguments change with `agent.application_server` and `agent.application_java_version`, so run `upgrade.ps1 -instances <instance>` after you change them, and copy the arguments again.
+1. **Permissions:** find the account that runs the application, stop the application, give that account Full Access to `$Root` and everything below it, and start the application again.
+2. **The arguments:** use the file in `$Root\config\agent\instances\$Instance\vmargs-examples\` that matches `agent.application_server`, and copy its text exactly. The arguments change with `agent.application_server` and `agent.application_java_version`, so run `upgrade.ps1 -instances $Instance` after you change them, and copy the arguments again.
 3. **Java 11 and later:** the arguments must include `--add-opens=java.base/java.lang=ALL-UNNAMED`. It's generated when `agent.application_java_version` is `11`, `17`, `21` or `25`. If the application fails with `Unrecognized option: --add-opens`, the `=` is missing, for example after the arguments were retyped in `JAVA_TOOL_OPTIONS` ([KB](https://kb.vfunction.com/installations/known-issues/mono-dynamic-agent/java/application-unrecognized-option-add-opens)).
 4. **Where the arguments are set:** if the application doesn't read its JVM options from the location in the example, find where its other JVM options (values that start with `-X`, `-D` or `-P`) are set, and add the vFunction arguments there, in the same format (for example XML). If the options are set through `JAVA_OPTS`, put the vFunction arguments in a separate variable, for example `VFUN_OPTS`, and add it to `JAVA_OPTS`. Then restart the application.
 
 To give vFunction support more information:
-- **Logs:** run [`collect-logs.ps1`](#collect-logsps1). The agent's logs are in `<logs folder>\instances\<instance>\`.
+- **Logs:** run [`collect-logs.ps1`](#collect-logsps1). The agent's logs are in `$LogDir\instances\$Instance\`.
 - **Debug logging:** add `-Dcom.vfunction.logging.level=DEBUG` to the vFunction arguments. For a suspected problem with beans tracking, also add `-Dcom.vfunction.logging.level.beanstracking=DEBUG`; with database tracking, `-Dcom.vfunction.logging.level.dbtracking=DEBUG`. Restart the application, reproduce the problem, collect the logs, and then remove the flags.
 - **JVM crash:** send the `hs_err_pid*` file. The JVM writes it to the path of `-XX:ErrorFile` if that argument is set, otherwise to the JVM's working directory, or to a temporary directory if the working directory can't be written to.
 
@@ -893,9 +902,9 @@ The installation scripts do this check for you and print only the option that ap
 ### Option A: Fix it yourself
 
 1. Open PowerShell as Administrator (right-click PowerShell > **Run as administrator**).
-2. Run these two commands in that window, replacing `<root>` with the vFunction installation folder (for example `D:\vfunction`):
+2. Run these two commands in that window, with `$Root` set to the vFunction installation folder (for example `$Root = 'D:\vfunction'`):
    ```powershell
-   Get-ChildItem -Path '<root>' -Recurse -File | Unblock-File
+   Get-ChildItem -Path $Root -Recurse -File | Unblock-File
    Set-ExecutionPolicy -Scope Process Bypass -Force
    ```
    The first command removes the "downloaded from the internet" mark from the installation files. The second allows scripts to run in **this window only**. The setting is reset when the window is closed, so nothing on the machine is changed permanently.
@@ -904,7 +913,7 @@ The installation scripts do this check for you and print only the option that ap
 ### Option B: Ask your IT department
 
 1. Send this request to your IT administrator:
-   > Please allow PowerShell scripts to run on machine `<machine name>`. In Group Policy, set
+   > Please allow PowerShell scripts to run on machine `APP-SERVER-01`. In Group Policy, set
    > **Computer Configuration > Administrative Templates > Windows Components > Windows PowerShell > Turn on Script Execution**
    > to **Allow local scripts and remote signed scripts** (or **Not Configured**).
 2. After IT confirms the change, open PowerShell as Administrator and run:
