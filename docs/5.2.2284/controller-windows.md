@@ -29,17 +29,31 @@ The vFunction Controller connects your application to the vFunction Server. One 
 ## 2. Download the package
 
 The package is `vfunction-controller-windows-installation`, saved as
-`vfunction-controller-windows-installation.v5.2.2284.zip`. Download it on any machine with the commands below (in
-Git Bash or WSL on Windows), then copy the `.zip` to the Windows machine:
+`vfunction-controller-windows-installation.v5.2.2284.zip`. It is published on Docker Hub as an OCI artifact (not a
+container image, so `docker pull` can't fetch it). It is the same file that vFunction can send you. Download it on a
+machine with HTTPS access to `auth.docker.io`, `registry-1.docker.io` and `production.cloudflare.docker.com`, and copy it
+to the Windows machine if you downloaded it elsewhere. Without internet access, ask vFunction for the file.
+
+**PowerShell** (Windows PowerShell 5.1 or PowerShell 7):
+
+```powershell
+$ProgressPreference = 'SilentlyContinue'        # much faster downloads in Windows PowerShell 5.1
+$Repo = 'vfunction/vfunction-controller-windows-installation'
+$Token = (Invoke-RestMethod "https://auth.docker.io/token?service=registry.docker.io&scope=repository:${Repo}:pull").token
+$Auth = @{ Authorization = "Bearer $Token" }
+$Response = Invoke-WebRequest "https://registry-1.docker.io/v2/$Repo/manifests/5.2.2284" -UseBasicParsing `
+    -Headers ($Auth + @{ Accept = 'application/vnd.oci.image.manifest.v1+json' })
+$Layer = ([Text.Encoding]::UTF8.GetString($Response.RawContentStream.ToArray()) | ConvertFrom-Json).layers[0]
+$File = $Layer.annotations.'org.opencontainers.image.title'
+Invoke-WebRequest "https://registry-1.docker.io/v2/$Repo/blobs/$($Layer.digest)" -Headers $Auth -OutFile $File -UseBasicParsing
+if ((Get-FileHash $File -Algorithm SHA256).Hash -eq $Layer.digest.Substring(7)) { "${File}: OK" } else { "${File}: the checksum doesn't match" }
+```
+
+**bash** (Linux, macOS, or Git Bash / WSL on Windows):
 
 ```bash
 PACKAGE=vfunction-controller-windows-installation
 ```
-
-The package is published on Docker Hub as an OCI artifact (not a container image, so `docker pull` can't fetch it). It
-is the same file that vFunction can send you. With `PACKAGE` set (above), download it with one of these options, on a
-machine with HTTPS access to `auth.docker.io`, `registry-1.docker.io` and `production.cloudflare.docker.com`. Without
-internet access, ask vFunction for the file.
 
 **Option 1 - `curl` and `jq`:**
 
@@ -73,7 +87,44 @@ echo "${DIGEST#sha256:}  $FILE" | sha256sum -c -
 Every vFunction package contains a signed list of its files: `VFUNCTION-SHA256SUMS` (the SHA-256 checksum of every
 file) and `VFUNCTION-SHA256SUMS.sig` (its signature with the vFunction release key), in the package's top directory.
 Check it right after the download, **before you edit any file or run anything from it**. Extract the package into an
-empty folder for the check (the installation itself uses the extract command of the next step):
+empty folder for the check (the installation itself uses the extract command of the next step).
+
+**PowerShell** (Windows PowerShell 5.1 with .NET Framework 4.7 or later, or PowerShell 7), in the folder of the `.zip`:
+
+```powershell
+$File = 'vfunction-controller-windows-installation.v5.2.2284.zip'
+Invoke-WebRequest https://downloads.vfunction.com/cosign/vfunction-prod.pub -OutFile vfunction-prod.pub -UseBasicParsing
+Expand-Archive $File -DestinationPath pkg
+$List = (Get-ChildItem pkg -Recurse -Filter VFUNCTION-SHA256SUMS | Select-Object -First 1).FullName
+$Root = (Resolve-Path pkg).Path
+
+# 1. the file list is signed by vFunction ("Verified OK")
+$Key = [Convert]::FromBase64String(((Get-Content vfunction-prod.pub) -notmatch '-----') -join '')
+$Ec = [Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECParameters]@{
+    Curve = [Security.Cryptography.ECCurve+NamedCurves]::nistP256
+    Q     = [Security.Cryptography.ECPoint]@{ X = [byte[]]$Key[-64..-33]; Y = [byte[]]$Key[-32..-1] } })
+$Der = [Convert]::FromBase64String((Get-Content "$List.sig" -Raw).Trim())     # DER (r, s) -> r | s
+$RLen = $Der[3]; $R = $Der[4..(3 + $RLen)]; $S = $Der[(6 + $RLen)..($Der.Length - 1)]
+$Sig = [byte[]](@(@(0) * 32 + $R)[-32..-1] + @(@(0) * 32 + $S)[-32..-1])
+if ($Ec.VerifyData([IO.File]::ReadAllBytes($List), $Sig, [Security.Cryptography.HashAlgorithmName]::SHA256)) { 'Verified OK' } else { 'SIGNATURE CHECK FAILED' }
+
+# 2. every file matches the list (no output = all match)
+$Expected = @{}
+foreach ($Line in Get-Content $List) { if ($Line -match '^([0-9a-f]{64}) [ *](.+)$') { $Expected[$Matches[2]] = $Matches[1] } }
+foreach ($Path in $Expected.Keys) {
+    $Full = Join-Path $Root $Path
+    if (-not (Test-Path -LiteralPath $Full)) { "MISSING: $Path" }
+    elseif ((Get-FileHash -LiteralPath $Full -Algorithm SHA256).Hash -ne $Expected[$Path]) { "CHANGED: $Path" } }
+
+# 3. the package has no files that aren't in the list (no output = none)
+Get-ChildItem pkg -Recurse -File | Where-Object { $_.Name -notlike 'VFUNCTION-SHA256SUMS*' } |
+    ForEach-Object { $_.FullName.Substring($Root.Length + 1).Replace('\', '/') } |
+    Where-Object { -not $Expected.ContainsKey($_) } | ForEach-Object { "NOT IN THE LIST: $_" }
+```
+
+All three checks must pass. Then delete the `pkg` folder (`Remove-Item pkg -Recurse -Force`).
+
+**bash** (Git Bash or WSL on Windows, or any Linux or macOS machine), with `<package file>` the `.zip`:
 
 ```bash
 curl -fsSLO https://downloads.vfunction.com/cosign/vfunction-prod.pub     # the vFunction public key
@@ -92,7 +143,7 @@ comm -23 <(find . -type f ! -name 'VFUNCTION-SHA256SUMS*' | sed 's|^\./||' | LC_
          <(sed 's/^[0-9a-f]\{64\} [ *]//' $m | LC_ALL=C sort)
 ```
 
-All three checks must pass. Then delete the `pkg` folder. On Windows, run the commands in Git Bash or WSL.
+All three checks must pass. Then delete the `pkg` folder.
 
 ## 4. Extract the package
 
@@ -150,9 +201,23 @@ the exact text** of the matching example:
 
 - **Java:** into the application's JVM options, then restart the application.
 - **.NET in IIS:** the environment variables of the application pool (`appcmd`, IIS Manager's Configuration Editor, or
-  `applicationHost.config`), then recycle the pool or run `iisreset`.
+  `applicationHost.config`), then recycle the pool or run `iisreset`. The `IIS` example also has the PowerShell commands
+  (option D, with the WebAdministration module) and `Restart-WebAppPool`.
 - **.NET Windows service:** the service's `Environment` value under
-  `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\<service name>`, then restart the service.
+  `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\<service name>`, then restart the service. In an elevated
+  PowerShell, this sets them from the `windows-services` example and keeps the service's other variables:
+
+  ```powershell
+  $Service = '<service name>'
+  $Example = 'C:\vfunction\config\agent\instances\<name>\vmargs-examples\windows-services'
+  $Key = "HKLM:\SYSTEM\CurrentControlSet\Services\$Service"
+  $New = @((Get-Content $Example) -match '^\s+[A-Za-z_0-9]+=' | ForEach-Object { $_.Trim() })
+  $Names = $New | ForEach-Object { $_.Split('=')[0] }
+  $Old = @((Get-ItemProperty $Key -Name Environment -ErrorAction SilentlyContinue).Environment |
+      Where-Object { $_ -and ($Names -notcontains $_.Split('=')[0]) })
+  Set-ItemProperty $Key -Name Environment -Type MultiString -Value ([string[]]($Old + $New))
+  Restart-Service $Service
+  ```
 
 ## 8. Verify
 
