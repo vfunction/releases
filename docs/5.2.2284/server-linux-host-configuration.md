@@ -738,4 +738,3 @@ extracted the sudo-less package.
     exactly the verified digest), offline packages before they load the image from `images/`. A failed check stops the
     installation / upgrade. `--skip-image-verification` skips the check - not recommended, use it only once you know
     why the check failed. To verify the images yourself, see "Verify the images" in the release notes, and the [installation guide](server-linux-host.md#3-verify-the-package-recommended).
-

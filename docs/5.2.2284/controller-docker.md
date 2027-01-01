@@ -23,17 +23,28 @@ each common case.
 
 ## 2. Download the packages
 
-Download the examples package and the matching controller package of the same version:
+Download two packages of the same version: the examples, and the controller package for your image's base. Run the
+download twice, once with each `PACKAGE`:
+
+```bash
+PACKAGE=vfunction-controller-docker-example                    # 1. the examples
+```
+
+```bash
+PACKAGE=vfunction-controller-sudo-less-installation            # 2. the controller, for glibc-based images, or:
+# PACKAGE=vfunction-controller-alpine-sudo-less-installation   #    for Alpine-based images
+```
+
+The files are saved with their release names, for example `vfunction-controller-docker-example.v5.2.2284.tgz`.
 
 The package is published on Docker Hub as an OCI artifact (not a container image, so `docker pull` can't fetch it). It
-is the same file that vFunction can send you. Download it with one of these, on a machine with HTTPS access to
-`auth.docker.io`, `registry-1.docker.io` and `production.cloudflare.docker.com`. Without internet access, ask
-vFunction for the file.
+is the same file that vFunction can send you. With `PACKAGE` set (above), download it with one of these options, on a
+machine with HTTPS access to `auth.docker.io`, `registry-1.docker.io` and `production.cloudflare.docker.com`. Without
+internet access, ask vFunction for the file.
 
 **Option 1 - `curl` and `jq`:**
 
 ```bash
-PACKAGE=<package>        # the Docker Hub repository from the table above, without "vfunction/"
 TAG=5.2.2284
 
 TOKEN=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:vfunction/$PACKAGE:pull" | jq -r .token)
@@ -45,20 +56,18 @@ curl -fL -H "Authorization: Bearer $TOKEN" -o "$FILE" "https://registry-1.docker
 echo "${DIGEST#sha256:}  $FILE" | sha256sum -c -
 ```
 
-**Option 2 - [ORAS](https://oras.land):** `oras pull docker.io/vfunction/<package>:5.2.2284`
+**Option 2 - [ORAS](https://oras.land):** `oras pull docker.io/vfunction/$PACKAGE:5.2.2284`
 
 **Option 3 - [crane](https://github.com/google/go-containerregistry/tree/main/cmd/crane) and `jq`:**
 
 ```bash
-REF=docker.io/vfunction/<package>
+REF=docker.io/vfunction/$PACKAGE
 MANIFEST=$(crane manifest "$REF:5.2.2284")
 FILE=$(jq -r '.layers[0].annotations["org.opencontainers.image.title"]' <<< "$MANIFEST")
 DIGEST=$(jq -r '.layers[0].digest' <<< "$MANIFEST")
 crane blob "$REF@$DIGEST" > "$FILE"
 echo "${DIGEST#sha256:}  $FILE" | sha256sum -c -
 ```
-
-The file is saved with its release name, for example `<package>.v5.2.2284.tgz`.
 
 ## 3. Verify the packages (recommended)
 
