@@ -92,7 +92,7 @@ comm -23 <(find . -type f ! -name 'VFUNCTION-SHA256SUMS*' | sed 's|^\./||' | LC_
          <(sed 's/^[0-9a-f]\{64\} [ *]//' $m | LC_ALL=C sort)
 ```
 
-All three checks must pass. Then delete the `pkg` folder. On Windows, run the commands in Git Bash or WSL.
+All three checks must pass. Then delete the `pkg` folder.
 
 ## 4. Extract the package
 
