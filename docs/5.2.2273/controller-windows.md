@@ -28,18 +28,22 @@ The vFunction Controller connects your application to the vFunction Server. One 
 
 ## 2. Download the package
 
-Download it on any machine with the commands below (in Git Bash or WSL on Windows), then copy the `.zip` to the
-Windows machine.
+The package is `vfunction-controller-windows-installation`, saved as
+`vfunction-controller-windows-installation.v5.2.2273.zip`. Download it on any machine with the commands below (in
+Git Bash or WSL on Windows), then copy the `.zip` to the Windows machine:
+
+```bash
+PACKAGE=vfunction-controller-windows-installation
+```
 
 The package is published on Docker Hub as an OCI artifact (not a container image, so `docker pull` can't fetch it). It
-is the same file that vFunction can send you. Download it with one of these, on a machine with HTTPS access to
-`auth.docker.io`, `registry-1.docker.io` and `production.cloudflare.docker.com`. Without internet access, ask
-vFunction for the file.
+is the same file that vFunction can send you. With `PACKAGE` set (above), download it with one of these options, on a
+machine with HTTPS access to `auth.docker.io`, `registry-1.docker.io` and `production.cloudflare.docker.com`. Without
+internet access, ask vFunction for the file.
 
 **Option 1 - `curl` and `jq`:**
 
 ```bash
-PACKAGE=<package>        # the Docker Hub repository from the table above, without "vfunction/"
 TAG=5.2.2273
 
 TOKEN=$(curl -fsS "https://auth.docker.io/token?service=registry.docker.io&scope=repository:vfunction/$PACKAGE:pull" | jq -r .token)
@@ -51,20 +55,18 @@ curl -fL -H "Authorization: Bearer $TOKEN" -o "$FILE" "https://registry-1.docker
 echo "${DIGEST#sha256:}  $FILE" | sha256sum -c -
 ```
 
-**Option 2 - [ORAS](https://oras.land):** `oras pull docker.io/vfunction/<package>:5.2.2273`
+**Option 2 - [ORAS](https://oras.land):** `oras pull docker.io/vfunction/$PACKAGE:5.2.2273`
 
 **Option 3 - [crane](https://github.com/google/go-containerregistry/tree/main/cmd/crane) and `jq`:**
 
 ```bash
-REF=docker.io/vfunction/<package>
+REF=docker.io/vfunction/$PACKAGE
 MANIFEST=$(crane manifest "$REF:5.2.2273")
 FILE=$(jq -r '.layers[0].annotations["org.opencontainers.image.title"]' <<< "$MANIFEST")
 DIGEST=$(jq -r '.layers[0].digest' <<< "$MANIFEST")
 crane blob "$REF@$DIGEST" > "$FILE"
 echo "${DIGEST#sha256:}  $FILE" | sha256sum -c -
 ```
-
-The file is saved with its release name, for example `<package>.v5.2.2273.tgz`.
 
 ## 3. Verify the package (recommended)
 
