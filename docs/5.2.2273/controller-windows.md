@@ -124,12 +124,14 @@ Get-ChildItem pkg -Recurse -File | Where-Object { $_.Name -notlike 'VFUNCTION-SH
 
 All three checks must pass. Then delete the `pkg` folder (`Remove-Item pkg -Recurse -Force`).
 
-**bash** (Git Bash or WSL on Windows, or any Linux or macOS machine), with `<package file>` the `.zip`:
+**bash** (Git Bash or WSL on Windows, or any Linux or macOS machine), with
+`PACKAGE=vfunction-controller-windows-installation` (step 2):
 
 ```bash
 curl -fsSLO https://downloads.vfunction.com/cosign/vfunction-prod.pub     # the vFunction public key
 
-mkdir pkg && tar xzf <package file> -C pkg && cd pkg     # .zip: unzip <package file> -d pkg
+FILE=$(ls "$PACKAGE".v5.2.2273.*)                  # the downloaded package (PACKAGE as in step 2)
+mkdir pkg && case $FILE in *.zip) unzip -q "$FILE" -d pkg ;; *) tar xzf "$FILE" -C pkg ;; esac && cd pkg
 m=$(find . -name VFUNCTION-SHA256SUMS | sed 's|^\./||')
 
 # 1. the file list is signed by vFunction ("Verified OK")
@@ -155,24 +157,29 @@ cd C:\vfunction\controller-installation
 
 ## 5. Create an instance and configure it
 
-The package includes the agent instances `default-java` and `default-dotnet`. For another instance, or for viper:
+Set `$Instance` to the instance's name (letters, digits, `.`, `-` and `_`), and create it. The package already has the
+agent instances `default-java` and `default-dotnet`: to use one of them, set `$Instance` to it and skip
+`create-instance.ps1`.
 
 ```powershell
-.\create-instance.ps1 -instance <name> -type dotnet -agentMode true     # agent mode   (-type java for Java)
-.\create-instance.ps1 -instance <name> -type dotnet -viperMode true     # viper mode
+$Instance = 'orders-agent'
+.\create-instance.ps1 -instance $Instance -type dotnet -agentMode true       # agent mode (-type java for Java), or:
+# .\create-instance.ps1 -instance $Instance -type dotnet -viperMode true     # viper mode
+notepad "C:\vfunction\config\installation\instances\$Instance\installation.yaml"
 ```
 
-Edit `C:\vfunction\config\installation\instances\<name>\installation.yaml`. It documents every option in its comments, and the [configuration reference](controller-windows-configuration.md) describes all of them.
-Fill in the `controller:` values from the vFunction Server (step 1):
+The file documents every option in its comments, and the [configuration reference](controller-windows-configuration.md)
+describes all of them. Replace the `controller:` values with the ones the vFunction Server gave you (step 1), for
+example:
 
 ```yaml
 controller:
-  name: <a name for this controller>
-  host: https://vfunction.example.com     # the vFunction Server URL
-  org_id: <from the server>
-  app_id: <from the server>
-  client_id: <from the server>
-  client_secret: <from the server>
+  name: orders-agent                                  # a name for this controller
+  host: https://vfunction.example.com                 # the vFunction Server URL
+  org_id: a1b2c3d4-e5f6-7890-abcd-ef1234567890        # these four: from the server
+  app_id: f0e1d2c3-b4a5-6789-0abc-def123456789
+  client_id: 11111111-2222-3333-4444-555555555555
+  client_secret: my-client-secret
 ```
 
 - **.NET agent:** `agent.version` (`dotnet` or `framework`), `agent.environment` (`iis`, `service` or `command`), and
@@ -181,14 +188,26 @@ controller:
 - **Java viper:** `viper.archives`, the paths of the application's JAR / WAR / EAR files.
 - **.NET viper:** `viper.assemblies`, the folder(s) with the application's assemblies (for example its `bin` folder).
 - **Create the application while installing** instead of copying the IDs: leave the four IDs empty, set
-  `server_application.name`, and install with `-serverUsername <server user> -serverPassword <password>`.
-- `client_secret` is stored in plain text: restrict access to `C:\vfunction\config`, or pass it as the environment
-  variable `VF_CONTROLLER_<INSTANCE>_CONTROLLER_CLIENT_SECRET`.
+  `server_application.name`, and install with a vFunction Server user (step 6).
+- `client_secret` is stored in plain text: restrict access to `C:\vfunction\config`, or leave it empty and pass it as
+  an environment variable of the PowerShell window that runs the scripts:
+
+  ```powershell
+  $Secret = [Net.NetworkCredential]::new('', (Read-Host 'client_secret' -AsSecureString)).Password
+  Set-Item "env:VF_CONTROLLER_$($Instance.ToUpper() -replace '[.-]', '_')_CONTROLLER_CLIENT_SECRET" $Secret
+  ```
 
 ## 6. Install
 
 ```powershell
-.\install.ps1 -instance <name>
+.\install.ps1 -instance $Instance
+```
+
+To create the application while installing (step 5), give a vFunction Server user:
+
+```powershell
+$Credential = Get-Credential -Message 'vFunction Server user'
+.\install.ps1 -instance $Instance -serverUsername $Credential.UserName -serverPassword $Credential.GetNetworkCredential().Password
 ```
 
 It checks the configuration and the connection to the server, and generates the agent files (agent) or installs and
@@ -196,20 +215,26 @@ starts the viper service (viper). `-runAsServices false` runs viper as a process
 
 ## 7. Agent mode: load the agent into the application
 
-The installation writes the agent's settings to `C:\vfunction\config\agent\instances\<name>\vmargs-examples\`. **Copy
-the exact text** of the matching example:
+The installation writes the agent's settings to examples:
+
+```powershell
+Get-ChildItem "C:\vfunction\config\agent\instances\$Instance\vmargs-examples"
+```
+
+**Copy the exact text** of the matching example:
 
 - **Java:** into the application's JVM options, then restart the application.
 - **.NET in IIS:** the environment variables of the application pool (`appcmd`, IIS Manager's Configuration Editor, or
   `applicationHost.config`), then recycle the pool or run `iisreset`. The `IIS` example also has the PowerShell commands
   (option D, with the WebAdministration module) and `Restart-WebAppPool`.
 - **.NET Windows service:** the service's `Environment` value under
-  `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\<service name>`, then restart the service. In an elevated
-  PowerShell, this sets them from the `windows-services` example and keeps the service's other variables:
+  `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\` and the service's name, then restart the service. In an
+  elevated PowerShell, this sets them from the `windows-services` example and keeps the service's other variables
+  (set `$Service` to the service's name, as `Get-Service` shows it):
 
   ```powershell
-  $Service = '<service name>'
-  $Example = 'C:\vfunction\config\agent\instances\<name>\vmargs-examples\windows-services'
+  $Service = 'OrdersService'
+  $Example = "C:\vfunction\config\agent\instances\$Instance\vmargs-examples\windows-services"
   $Key = "HKLM:\SYSTEM\CurrentControlSet\Services\$Service"
   $New = @((Get-Content $Example) -match '^\s+[A-Za-z_0-9]+=' | ForEach-Object { $_.Trim() })
   $Names = $New | ForEach-Object { $_.Split('=')[0] }
@@ -222,18 +247,21 @@ the exact text** of the matching example:
 ## 8. Verify
 
 - The script ends without an error.
-- Viper: `Get-Service viper-<name>` shows it running (display name `vFunction Viper <name>`).
+- Viper: `Get-Service "viper-$Instance"` shows it running.
 - In the vFunction Server, the controller shows as connected for the application (for an agent, after the application
   was restarted with the agent's settings).
 
 ## 9. Day 2
 
-- **Configuration change:** edit `installation.yaml`, then `.\upgrade.ps1 -instances <name>`.
+The commands run in `C:\vfunction\controller-installation`, with `$Instance` set (step 5).
+
+- **Configuration change:** edit `installation.yaml`, then `.\upgrade.ps1 -instances $Instance`.
 - **Upgrade to a new version:** download and verify the new package, extract it over the installation
-  (`Expand-Archive ... -DestinationPath C:\ -Force`), then `.\upgrade.ps1` (it upgrades all the instances and keeps
-  your settings). Restart the applications that load the agent.
-- **Restart viper:** `.\restart-controller.ps1 -instances <name>`.
-- **Remove an instance:** `.\delete-instance.ps1 -instance <name>`. For an agent, also remove its settings from the
+  (`Expand-Archive vfunction-controller-windows-installation.v5.2.2273.zip -DestinationPath C:\ -Force` with the new
+  version), then `.\upgrade.ps1` (it upgrades all the instances and keeps your settings). Restart the applications
+  that load the agent.
+- **Restart viper:** `.\restart-controller.ps1 -instances $Instance`.
+- **Remove an instance:** `.\delete-instance.ps1 -instance $Instance`. For an agent, also remove its settings from the
   application and restart it.
 - **Logs for vFunction support:** `.\collect-logs.ps1 -outputDir C:\support` creates one zip, with `client_secret` and
   the passwords masked. Review it before you send it.

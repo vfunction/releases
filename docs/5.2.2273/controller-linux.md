@@ -85,7 +85,8 @@ empty folder for the check (the installation itself uses the extract command of 
 ```bash
 curl -fsSLO https://downloads.vfunction.com/cosign/vfunction-prod.pub     # the vFunction public key
 
-mkdir pkg && tar xzf <package file> -C pkg && cd pkg     # .zip: unzip <package file> -d pkg
+FILE=$(ls "$PACKAGE".v5.2.2273.*)                  # the downloaded package (PACKAGE as in step 2)
+mkdir pkg && case $FILE in *.zip) unzip -q "$FILE" -d pkg ;; *) tar xzf "$FILE" -C pkg ;; esac && cd pkg
 m=$(find . -name VFUNCTION-SHA256SUMS | sed 's|^\./||')
 
 # 1. the file list is signed by vFunction ("Verified OK")
@@ -106,40 +107,47 @@ All three checks must pass. Then delete the `pkg` folder.
 With sudo:
 
 ```bash
-sudo tar -Pzxf vfunction-controller-installation.v5.2.2273.tgz      # or the ARM package
+sudo tar -Pzxf "$PACKAGE".v5.2.2273.tgz
 cd /opt/vfunction/controller-installation
+BASE=                                      # the installation is under /
 ```
 
 Without sudo, as the application's user, in a folder that user owns (not another user's home directory):
 
 ```bash
-tar -zxf vfunction-controller-sudo-less-installation.v5.2.2273.tgz   # or the ARM package
+tar -zxf "$PACKAGE".v5.2.2273.tgz
 cd vfunction/opt/vfunction/controller-installation
+BASE=$(cd ../../.. && pwd)                 # the extracted vfunction/ folder
 ```
 
-Below, `<base>` is `/` with sudo, and the extracted `vfunction/` folder without sudo. With sudo, run every script with
-`sudo bash`, without sudo with `bash`.
+The commands below run in this folder. With sudo, run every script with `sudo bash` (and edit the files with `sudo`),
+without sudo with `bash`.
 
 ## 5. Create an instance and configure it
 
-The package includes the agent instances `default-java` and `default-dotnet`. For another instance, or for viper:
+Set `INSTANCE` to the instance's name (letters, digits, `.`, `-` and `_`), and create it. The package already has the
+agent instances `default-java` and `default-dotnet`: to use one of them, set `INSTANCE` to it and skip
+`create-instance.sh`.
 
 ```bash
-bash create-instance.sh -i <name> -t java -a        # agent mode   (-t dotnet for .NET)
-bash create-instance.sh -i <name> -t java -v        # viper mode
+INSTANCE=orders-agent
+bash create-instance.sh -i "$INSTANCE" -t java -a       # agent mode (-t dotnet for .NET), or:
+# bash create-instance.sh -i "$INSTANCE" -t java -v     # viper mode
+vi "$BASE/etc/sysconfig/vfunction/installation/instances/$INSTANCE/installation.yaml"
 ```
 
-Edit `<base>/etc/sysconfig/vfunction/installation/instances/<name>/installation.yaml`. It documents every option in
-its comments, and the [configuration reference](controller-linux-configuration.md) describes all of them. Fill in the `controller:` values from the vFunction Server (step 1):
+The file documents every option in its comments, and the [configuration reference](controller-linux-configuration.md)
+describes all of them. Replace the `controller:` values with the ones the vFunction Server gave you (step 1), for
+example:
 
 ```yaml
 controller:
-  name: <a name for this controller>
-  host: https://vfunction.example.com     # the vFunction Server URL
-  org_id: <from the server>
-  app_id: <from the server>
-  client_id: <from the server>
-  client_secret: <from the server>
+  name: orders-agent                                  # a name for this controller
+  host: https://vfunction.example.com                 # the vFunction Server URL
+  org_id: a1b2c3d4-e5f6-7890-abcd-ef1234567890        # these four: from the server
+  app_id: f0e1d2c3-b4a5-6789-0abc-def123456789
+  client_id: 11111111-2222-3333-4444-555555555555
+  client_secret: my-client-secret
 ```
 
 - **Java agent:** `agent.application_server` (`tomcat`, `weblogic`, `websphere85`, `websphere9`, `liberty`, `wildfly`,
@@ -147,14 +155,26 @@ controller:
 - **Java viper:** `viper.archives`, the paths of the application's JAR / WAR / EAR files (replace `/opt/dummy`).
 - **.NET viper:** `viper.assemblies`, the folder(s) with the application's assemblies (for example its `bin` folder).
 - **Create the application while installing** instead of copying the IDs: leave `org_id`, `app_id`, `client_id` and
-  `client_secret` empty, set `server_application.name`, and install with `-u <server user> -p <password>` (step 6).
-- `client_secret` is stored in plain text: restrict access to `<base>/etc/sysconfig/vfunction/`, or pass it as the
-  environment variable `VF_CONTROLLER_<INSTANCE>_CONTROLLER_CLIENT_SECRET` (with sudo, use `sudo -E`).
+  `client_secret` empty, set `server_application.name`, and install with a vFunction Server user (step 6).
+- `client_secret` is stored in plain text: restrict access to `$BASE/etc/sysconfig/vfunction/`, or leave it empty and
+  pass it as an environment variable (with sudo, run the scripts with `sudo -E`):
+
+  ```bash
+  read -rsp 'client_secret: ' SECRET; echo
+  export "VF_CONTROLLER_$(echo "$INSTANCE" | tr '.-' '__' | tr '[:lower:]' '[:upper:]')_CONTROLLER_CLIENT_SECRET=$SECRET"
+  ```
 
 ## 6. Install
 
 ```bash
-bash install.sh -i <name>
+bash install.sh -i "$INSTANCE"
+```
+
+To create the application while installing (step 5), give a vFunction Server user:
+
+```bash
+read -rp 'vFunction Server user: ' VF_USER; read -rsp 'Password: ' VF_PASSWORD; echo
+bash install.sh -i "$INSTANCE" -u "$VF_USER" -p "$VF_PASSWORD"
 ```
 
 It checks the configuration and the connection to the server, and generates the agent files (agent) or starts viper
@@ -163,37 +183,44 @@ changes, use `upgrade.sh` (step 9).
 
 ## 7. Agent mode: load the agent into the application
 
-The installation prints where it wrote the agent's arguments:
-`<base>/etc/sysconfig/vfunction/agent/instances/<name>/vmargs-examples/` (examples for `raw`, Tomcat, WebLogic,
-WebSphere, Liberty, WildFly, Payara and more). **Copy the exact text** of the matching file into the application's JVM
-options (Java) or environment variables (.NET), then restart the application.
+The installation writes the agent's arguments to examples for `raw`, Tomcat, WebLogic, WebSphere, Liberty, WildFly,
+Payara and more:
+
+```bash
+ls "$BASE/etc/sysconfig/vfunction/agent/instances/$INSTANCE/vmargs-examples/"
+```
+
+**Copy the exact text** of the matching file into the application's JVM options (Java) or environment variables
+(.NET), then restart the application.
 
 ## 8. Verify
 
-- The script ends without an error. The log is `<base>/var/log/vfunction/controller-installation.log`.
-- Viper: with sudo, `sudo service vf-viper-<name> status`; without sudo, `ps -ef | grep viper`.
+- The script ends without an error. The log is `$BASE/var/log/vfunction/controller-installation.log`.
+- Viper: with sudo, `sudo service "vf-viper-$INSTANCE" status`; without sudo, `ps -ef | grep -- "--instance=$INSTANCE"`.
 - In the vFunction Server, the controller shows as connected for the application (for an agent, after the application
   was restarted with the arguments).
 
 ## 9. Day 2
 
-- **Configuration change:** edit `installation.yaml`, then `bash upgrade.sh -i <name>`.
+The commands run in the `controller-installation` folder (step 4), with `INSTANCE` set (step 5).
+
+- **Configuration change:** edit `installation.yaml`, then `bash upgrade.sh -i "$INSTANCE"`.
 - **Upgrade to a new version:** download and verify the new package, extract it over the installation with the same
   command as in step 4, then `bash upgrade.sh` (it upgrades all the instances and keeps your settings). Restart the
   applications that load the agent.
-- **Restart viper:** `bash restart-controller.sh -i <name>`.
+- **Restart viper:** `bash restart-controller.sh -i "$INSTANCE"`.
 - **After a reboot (without sudo):** viper runs as a background process of the installation user and doesn't start
-  again on its own. Add this line with `crontab -e` as that user:
+  again on its own. As that user, this adds a cron entry that starts it when it isn't running:
 
-  ```
-  */10 * * * * ps xu | grep -v grep | grep -qw -- '--instance=<name>' || bash <extract-dir>/vfunction/opt/vfunction/controller-installation/restart-controller.sh -i <name> -s >> /tmp/vfunction-viper-watchdog.log 2>&1
+  ```bash
+  ( crontab -l 2>/dev/null; echo "*/10 * * * * ps xu | grep -v grep | grep -qw -- '--instance=$INSTANCE' || bash $PWD/restart-controller.sh -i $INSTANCE -s >> /tmp/vfunction-viper-watchdog.log 2>&1" ) | crontab -
   ```
 
   If you pass settings as environment variables, cron doesn't have them: put the `export` lines in a file only that user
-  can read (for example `~/.vfunction-controller.env`) and start the line with `. $HOME/.vfunction-controller.env;`.
-  With sudo, viper is a service that starts at boot.
-- **Remove an instance:** `bash delete-instance.sh -i <name>` (no confirmation). For an agent, also remove its arguments
-  from the application and restart it.
+  can read (for example `~/.vfunction-controller.env`), and start the entry with `. $HOME/.vfunction-controller.env;`
+  (`crontab -e`). With sudo, viper is a service that starts at boot.
+- **Remove an instance:** `bash delete-instance.sh -i "$INSTANCE"` (no confirmation). For an agent, also remove its
+  arguments from the application and restart it.
 - **Logs for vFunction support:** `bash collect-logs.sh -d /tmp` creates one archive, with `client_secret` and the
   passwords masked. Review it before you send it.
 

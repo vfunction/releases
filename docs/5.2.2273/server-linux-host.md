@@ -78,7 +78,8 @@ empty folder for the check (the installation itself uses the extract command of 
 ```bash
 curl -fsSLO https://downloads.vfunction.com/cosign/vfunction-prod.pub     # the vFunction public key
 
-mkdir pkg && tar xzf <package file> -C pkg && cd pkg     # .zip: unzip <package file> -d pkg
+FILE=$(ls "$PACKAGE".v5.2.2273.*)                  # the downloaded package (PACKAGE as in step 2)
+mkdir pkg && case $FILE in *.zip) unzip -q "$FILE" -d pkg ;; *) tar xzf "$FILE" -C pkg ;; esac && cd pkg
 m=$(find . -name VFUNCTION-SHA256SUMS | sed 's|^\./||')
 
 # 1. the file list is signed by vFunction ("Verified OK")
@@ -122,11 +123,11 @@ Edit `server-installation.yaml`. The file documents every option in its comments
 ```yaml
 server:
   host: https://vfunction.example.com      # the URL users open; must start with http:// or https://
-  org_name: <your organization>
+  org_name: Example Inc                    # your organization's name
   admin:
-    email: <admin email>
-    name: <admin name>
-    password: <admin password>
+    email: admin@example.com               # the first admin user: its email
+    name: Jane Doe                         # its name
+    password: Vfunction@2027               # its password: choose your own (rules below)
 ```
 
 - The admin password needs at least 8 characters, with a lowercase letter, an uppercase letter, a digit, and one of
@@ -152,7 +153,7 @@ changes, use `upgrade.sh` (step 8).
 
 ## 7. Verify
 
-- The installer ends with `You can now access vFunction's Dashboard at <host>`.
+- The installer ends with `You can now access vFunction's Dashboard at` and the `host` URL.
 - `sudo docker ps` (or `docker ps` without sudo) shows the `vfunction-*` containers as `Up`.
 - Open the `host` URL in a browser and sign in with the admin email and password.
 - The installation log is `var/log/vfunction/server-installation.log` (under `/` with sudo, under `vfunction/` without).

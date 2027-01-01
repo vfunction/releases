@@ -566,7 +566,7 @@ Additional annotations set automatically for HTTPS:
 
 | Priority | Condition | What happens |
 |----------|-----------|--------------|
-| 1 (highest) | `use_tls_certificate: "Yes"` | A Kubernetes Secret named `certificate-secret-<hash>` is created from `tls.crt` / `tls.key` and referenced in `Ingress.spec.tls[].secretName`. The nginx controller serves exactly that certificate. |
+| 1 (highest) | `use_tls_certificate: "Yes"` | A Kubernetes Secret named `certificate-secret-` followed by a hash is created from `tls.crt` / `tls.key` and referenced in `Ingress.spec.tls[].secretName`. The nginx controller serves exactly that certificate. |
 | 2 (lowest) | `use_tls_certificate: "No"` (default) | `secretName` is left empty. The nginx controller uses its cluster-wide default certificate (set via the `--default-ssl-certificate` flag). If no default is configured, nginx falls back to a self-signed certificate. |
 
 ### Mode 3 — TLS Passthrough (`tls_termination: "passthrough"`)
@@ -649,7 +649,7 @@ Annotations set automatically:
 
 | Priority | Condition | What happens |
 |----------|-----------|--------------|
-| 1 (highest) | `use_tls_certificate: "Yes"` | A Kubernetes Secret named `certificate-secret-<hash>` is created from `tls.crt` / `tls.key` and referenced in `Ingress.spec.tls[].secretName`. Kong's proxy terminates TLS with exactly that certificate. |
+| 1 (highest) | `use_tls_certificate: "Yes"` | A Kubernetes Secret named `certificate-secret-` followed by a hash is created from `tls.crt` / `tls.key` and referenced in `Ingress.spec.tls[].secretName`. Kong's proxy terminates TLS with exactly that certificate. |
 | 2 | `use_tls_certificate: "No"` (default) and a cluster-wide certificate is configured in Kong | `secretName` is left empty. Kong falls back to the default certificate registered via its own KongPlugin or cluster certificate store. |
 | 3 (lowest) | `use_tls_certificate: "No"` and no default Kong certificate configured | Kong uses its own built-in self-signed certificate. Acceptable for development/testing only — browsers will show a security warning. |
 
@@ -802,7 +802,7 @@ entrypoint (default: `websecure`) and Traefik terminates TLS.
 
 | Priority | Condition | What happens |
 |----------|-----------|--------------|
-| 1 (highest) | `use_tls_certificate: "Yes"` | A Kubernetes Secret named `certificate-secret-<hash>` is created from `tls.crt` / `tls.key` and referenced in `Ingress.spec.tls[].secretName`. Traefik serves exactly that certificate. |
+| 1 (highest) | `use_tls_certificate: "Yes"` | A Kubernetes Secret named `certificate-secret-` followed by a hash is created from `tls.crt` / `tls.key` and referenced in `Ingress.spec.tls[].secretName`. Traefik serves exactly that certificate. |
 | 2 | `use_tls_certificate: "No"` (default) and a default TLSStore is configured in Traefik | `secretName` is left empty. Traefik falls back to the certificate in its built-in `default` TLSStore. |
 | 3 (lowest) | `use_tls_certificate: "No"` and no TLSStore default configured | Traefik uses its built-in self-signed certificate ("TRAEFIK DEFAULT CERT"). Acceptable for development/testing only. |
 
@@ -919,7 +919,7 @@ server:
 ### Option 2 — External Gateway (`external_gateway: "Yes"`)
 
 Gateway creation is skipped entirely. Only a `VirtualService` is created, referencing
-the existing shared gateway at `<external_gateway_namespace>/<external_gateway_name>`.
+the existing shared gateway at `external_gateway_namespace` / `external_gateway_name`.
 
 Certificate management is **completely outside the Helm chart's scope** — it is handled
 by the pre-existing shared gateway configuration.
@@ -1597,7 +1597,7 @@ server:
 
 OTLP on dedicated nodes with `vfuction=otlp` label, and all other services on nodes with `vfuction=general` label:
 
-(Adding a new node's label: kubectl label nodes <node-name> key=value, i.e. kubectl label nodes node-1 vfunction=otlp)
+(Adding a label to a node: `kubectl label nodes node-1 vfunction=otlp`)
 
 ```yaml
 server:
@@ -1687,7 +1687,7 @@ server:
 
 ### `server.image_overrides`
 - **Type:** Map (component: full image reference)
-- **Description:** Use a specific image for a component instead of `<registry>/<image>:<version>` (e.g. a patched image). Unknown components stop the installation.
+- **Description:** Use a specific image for a component instead of the image of the registry and version of the installation (e.g. a patched image). Unknown components stop the installation.
 - **Components:** `mysql`, `nginx`, `storage`, `fluentd`, `vfapi_parser`, `vfapi_idp`, `vfapi_mcp`, `vfapi_organizations`, `vfapi_measurements`, `vfapi_users`, `vfapi_otlp`, `vfapi_dm`
 - **Example:**
 ```yaml
@@ -1801,12 +1801,13 @@ Security and network policies configuration.
   - The installation script checks that the Secret exists and contains all the required keys.
 - **Required keys:** `ADMIN_PASSWORD`, `MYSQL_PASSWORD`, `MYSQL_RO_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `CLIENT_ID`, `CLIENT_SECRET`, `APP_CLIENT_ID`, `APP_CLIENT_SECRET`, `BROWSER_KEY`, `CONTROLLERS_KEY`, `MANAGEMENT_KEY`, `STORAGE_PRIVATE_KEY`, `SSH_SERVER_PRIVATE_KEY` (PEM RSA keys).
 - **Additional keys, when the feature is used:** `OIDC_CLIENT_SECRET` (external authentication), `AWS_SECRET_ACCESS_KEY` (measurements in S3), `AWS_S3_SECRET` (MySQL backups to S3), and optionally the fluentd output credentials `CORALOGIX_PRIVATE_KEY`, `GRAFANA_LOKI_PASSWORD`, `OPENSEARCH_PASSWORD`, `DATADOG_API_KEY` (an output is enabled when its key is present).
-- **Note:** Use `existing_secret` for new installations only, and create the Secret before installing. Don't set it on an installed server: the server keeps the credentials it generated at the first installation in its database, and a new Secret (for example from `create-secret.sh`, which generates new values) doesn't match them. Never change `CLIENT_ID`, `CLIENT_SECRET`, `APP_CLIENT_*` or `*_KEY` afterwards, because they are written into the database during the first installation. Changing the Secret does not restart the pods, so restart them after a rotation: `./restart-server.sh -n <namespace>` (it restarts all the server Deployments and waits until they are ready), or set `security.use_reloader: "Yes"`.
+- **Note:** Use `existing_secret` for new installations only, and create the Secret before installing. Don't set it on an installed server: the server keeps the credentials it generated at the first installation in its database, and a new Secret (for example from `create-secret.sh`, which generates new values) doesn't match them. Never change `CLIENT_ID`, `CLIENT_SECRET`, `APP_CLIENT_*` or `*_KEY` afterwards, because they are written into the database during the first installation. Changing the Secret does not restart the pods, so restart them after a rotation: `./restart-server.sh -n vfunction` (it restarts all the server Deployments and waits until they are ready), or set `security.use_reloader: "Yes"`.
 - **Creating the Secret:** `scripts/create-secret.sh` in the installation package generates all the required keys (passwords, UUIDs, keys, PEM RSA keys with `ssh-keygen`). Run it once per installation:
   ```bash
-  ./scripts/create-secret.sh -n <namespace> -p '<admin-password>' [-s vfunction-server-secrets] [-o <oidc-client-secret>]
-  ./scripts/create-secret.sh -n <namespace> -p '<admin-password>' -d > secret.yaml   # print the Secret manifest only
-  ./scripts/create-secret.sh -p '<admin-password>' -j > vfunction-secrets.json     # print a JSON object for a secret manager (External Secrets Operator, dataFrom.extract)
+  read -rsp 'Admin password: ' ADMIN_PASSWORD; echo     # the password of the first admin user (it can't be changed later)
+  ./scripts/create-secret.sh -n vfunction -p "$ADMIN_PASSWORD" [-s vfunction-server-secrets] [-o "$OIDC_CLIENT_SECRET"]
+  ./scripts/create-secret.sh -n vfunction -p "$ADMIN_PASSWORD" -d > secret.yaml   # print the Secret manifest only
+  ./scripts/create-secret.sh -p "$ADMIN_PASSWORD" -j > vfunction-secrets.json     # print a JSON object for a secret manager (External Secrets Operator, dataFrom.extract)
   aws secretsmanager create-secret --name vfunction/prod/app --secret-string file://vfunction-secrets.json   # e.g. AWS Secrets Manager
   vault kv put secret/vfunction/prod/app @vfunction-secrets.json                     # e.g. HashiCorp Vault
   rm vfunction-secrets.json                                                          # all the credentials in plain text
@@ -1847,7 +1848,7 @@ Security and network policies configuration.
 - **Description:** `"Yes"` adds the annotation `secret.reloader.stakater.com/reload` to all Deployments, so [Stakater Reloader](https://github.com/stakater/Reloader) restarts them together when one of the watched Secrets changes. Watched: `rotatable_secret` (or `existing_secret`, if no `rotatable_secret` is set), `tls.existing_secret` and `authentication.ca_root_existing_secret`.
 - **Example Values:** `"Yes"`, `"No"`
 - **Default:** `"No"`
-- **Note:** Requires Stakater Reloader in the cluster and at least one of these existing Secrets. Credentials are read only when a pod starts, so without a restart a rotation has no effect, or reaches only some of the pods. Without Reloader, restart them with `./restart-server.sh -n <namespace>`.
+- **Note:** Requires Stakater Reloader in the cluster and at least one of these existing Secrets. Credentials are read only when a pod starts, so without a restart a rotation has no effect, or reaches only some of the pods. Without Reloader, restart them with `./restart-server.sh -n vfunction`.
 
 ### `server.security.proxy.http_proxy`
 - **Type:** String
@@ -1901,10 +1902,11 @@ Configuration for offline/air-gapped installations.
 - **Note:** The secret must exist in the target namespace before installation.
 - **Example secret creation:**
 ```bash
+read -rp 'Registry user: ' REGISTRY_USER; read -rsp 'Registry password: ' REGISTRY_PASSWORD; echo
 kubectl create secret docker-registry regcred \
   --docker-server=registry.company.com:5000 \
-  --docker-username=<username> \
-  --docker-password=<password> \
+  --docker-username="$REGISTRY_USER" \
+  --docker-password="$REGISTRY_PASSWORD" \
   -n vfunction
 ```
 
@@ -2116,14 +2118,14 @@ config/installation.yaml
 Run the scripts from the extracted package directory:
 
 ```bash
-tar -xzf vfunction-server-installation-helm-kubernetes.v<version>.tgz
+tar -xzf vfunction-server-installation-helm-kubernetes.v5.2.2273.tgz
 cd vfunction-server-for-kubernetes
-./install.sh -n <namespace>
+./install.sh -n vfunction
 ```
 
 **Parameters:**
-- `-n <namespace>` - Kubernetes namespace (required, will be created if doesn't exist)
-- `-i <release-name>` - Helm release name (optional, default: `vfunction-server`)
+- `-n vfunction` - Kubernetes namespace (required, will be created if doesn't exist)
+- `-i vfunction-server` - Helm release name (optional, default: `vfunction-server`)
 - `-d` - Dry run (optional, see below)
 
 **Example:**
@@ -2137,7 +2139,7 @@ deletes the server Deployments and PVCs - all the data is lost. Use `upgrade.sh`
 ### Dry Run (Preview Generated YAML)
 
 ```bash
-./install.sh -n <namespace> -d
+./install.sh -n vfunction -d
 ```
 
 This generates all Kubernetes manifests without applying them to the cluster.
@@ -2154,15 +2156,15 @@ Before upgrading:
    from the cluster.
 
 ```bash
-tar -xzf vfunction-server-installation-helm-kubernetes.v<version>.tgz
+tar -xzf vfunction-server-installation-helm-kubernetes.v5.2.2273.tgz
 cd vfunction-server-for-kubernetes
-./upgrade.sh -n <namespace>
+./upgrade.sh -n vfunction
 ```
 
-Use the same `-n <namespace>` and `-i <release-name>` as the installation. `upgrade.sh` also applies configuration
+Use the same `-n vfunction` and `-i vfunction-server` as the installation. `upgrade.sh` also applies configuration
 changes in `config/installation.yaml`.
 
-`./upgrade.sh -n <namespace> -d` shows the manifests of the upgrade (with the configuration merged from the cluster)
+`./upgrade.sh -n vfunction -d` shows the manifests of the upgrade (with the configuration merged from the cluster)
 without changing anything: the package files, the PVCs and the Deployments are left as they are.
 
 **Note:** The upgrade script preserves existing data and performs rolling updates. On the first run from a new
@@ -2173,13 +2175,13 @@ values take precedence, so edit the file only after that first run.
 ### Uninstall
 
 ```bash
-./utils/helm uninstall <release-name> -n <namespace>
+./utils/helm uninstall vfunction-server -n vfunction
 ```
 
 **Important:** This does not delete PersistentVolumeClaims (they have `helm.sh/resource-policy: keep`). Delete them
 manually only to wipe all the data:
 ```bash
-kubectl delete pvc -n <namespace> -l app=vfunction-server
+kubectl delete pvc -n vfunction -l app=vfunction-server
 ```
 
 ---
@@ -2348,8 +2350,9 @@ signature and SBOM attestations with it, for the check of `install.sh` (see [Ima
 `config/installation.yaml`, and with `-c` creates the docker-registry pull secret:
 
 ```bash
+read -rp 'Registry user: ' REGISTRY_USER; read -rsp 'Registry password: ' REGISTRY_PASSWORD; echo
 bash offline/init.sh -r registry.company.com:5000/vfunction -s regcred \
-  -c -u <username> -p <password> -e <email> -n vfunction
+  -c -u "$REGISTRY_USER" -p "$REGISTRY_PASSWORD" -e admin@example.com -n vfunction
 ```
 
 `-s` defaults to `vfunction-server-image-pull-secret`. Without `-c`, create the secret with that name yourself.
@@ -2462,10 +2465,10 @@ server:
 kubectl get pods -n vfunction
 
 # Check pod details
-kubectl describe pod <pod-name> -n vfunction
+kubectl describe pod -n vfunction -l app=vfunction-vfapi-measurements   # the pods of one component, e.g. vfunction-vfapi-measurements
 
 # Check logs
-kubectl logs <pod-name> -n vfunction
+kubectl logs deploy/vfunction-vfapi-measurements -n vfunction
 
 # Check events
 kubectl get events -n vfunction --sort-by='.lastTimestamp'
@@ -2494,10 +2497,10 @@ kubectl get storageclass
 **Solution:**
 ```bash
 # Check image pull secret
-kubectl get secret <secret-name> -n vfunction -o yaml
+kubectl get secret regcred -n vfunction -o yaml     # the image pull secret, here regcred
 
 # Verify registry access
-kubectl run test --image=<registry>/vfunction-nginx:latest -n vfunction --restart=Never
+kubectl run test --image=registry.company.com:5000/vfunction/vfunction-nginx:latest -n vfunction --restart=Never
 ```
 
 #### CrashLoopBackOff
@@ -2506,10 +2509,10 @@ kubectl run test --image=<registry>/vfunction-nginx:latest -n vfunction --restar
 **Solution:**
 ```bash
 # Check logs
-kubectl logs <pod-name> -n vfunction
+kubectl logs deploy/vfunction-vfapi-measurements -n vfunction
 
 # Check previous logs if pod restarted
-kubectl logs <pod-name> -n vfunction --previous
+kubectl logs deploy/vfunction-vfapi-measurements -n vfunction --previous
 ```
 
 #### vfapi Pods Fail With "One of the given keys is nil"
@@ -2561,8 +2564,8 @@ kubectl port-forward svc/vfunction-nginx 8080:80 -n vfunction
 
 8. **Upgrade Strategy:** Always use the `upgrade.sh` script instead of reinstalling.
 
-9. **Backup Before Upgrade:** The MySQL pod keeps its dumps (`dump-<timestamp>-<version>.sql.tgz`, the last 20 files)
-   in `/opt/vfunction/backups` on the MySQL PVC, and creates a `...-pre-upgrade-to-<new version>` dump itself before it
+9. **Backup Before Upgrade:** The MySQL pod keeps its dumps (`dump-…sql.tgz`, named after the time and the version; the last 20 files)
+   in `/opt/vfunction/backups` on the MySQL PVC, and creates a `…-pre-upgrade-to-` dump (with the new version) itself before it
    upgrades the database. Copy the dumps out of the cluster before upgrading:
    ```bash
    MYSQL_POD=$(kubectl get pods -n vfunction -o name | grep vfunction-mysql | head -1 | cut -d/ -f2)
@@ -2651,9 +2654,9 @@ cp config/installation-production.yaml config/installation.yaml
 ## Support
 
 For issues or questions:
-- Collect the logs: `./scripts/collect-logs.sh -n <namespace>` puts the state and the logs of the installation into one
+- Collect the logs: `./scripts/collect-logs.sh -n vfunction` puts the state and the logs of the installation into one
   `.tgz` (read-only; no Secrets, no ConfigMaps) - send it to vFunction support
-- Check logs: `kubectl logs <pod-name> -n vfunction`
+- Check logs: `kubectl logs deploy/vfunction-vfapi-measurements -n vfunction`
 - Review events: `kubectl get events -n vfunction`
 - Contact vFunction support with:
   - Kubernetes version: `kubectl version`

@@ -264,7 +264,7 @@ Core server configuration options.
 ### `server.custom_image_pull_secret`
 - **Type:** String
 - **Description:** Kubernetes secret name for authenticating with custom Docker registry.
-  Leave empty when the registry needs no authentication (`offline/init.sh -r <registry> -s none`).
+  Leave empty when the registry needs no authentication (`offline/init.sh -r registry.example.com/vfunction -s none`).
 - **Example Values:** `"regcred"`, `"harbor-credentials"`
 - **Default:** Empty
 - **Note:** The secret must exist in the target namespace before installation.
@@ -1069,7 +1069,7 @@ Additional annotations set automatically for HTTPS:
 
 | Priority | Condition | What happens |
 |----------|-----------|--------------|
-| 1 (highest) | `use_tls_certificate: "Yes"` | The operator creates a Kubernetes Secret named `certificate-secret-<hash>` from the `tls.crt` / `tls.key` you supply and references it in `Ingress.spec.tls[].secretName`. The nginx controller serves exactly that certificate. |
+| 1 (highest) | `use_tls_certificate: "Yes"` | The operator creates a Kubernetes Secret named `certificate-secret-` followed by a hash from the `tls.crt` / `tls.key` you supply and references it in `Ingress.spec.tls[].secretName`. The nginx controller serves exactly that certificate. |
 | 2 (lowest) | `use_tls_certificate: "No"` (default) | `secretName` is left empty. The nginx controller uses its cluster-wide default certificate (set via the `--default-ssl-certificate` flag). If no default is configured, nginx falls back to a self-signed certificate. |
 
 ---
@@ -1160,7 +1160,7 @@ Annotations set automatically:
 
 | Priority | Condition | What happens |
 |----------|-----------|--------------|
-| 1 (highest) | `use_tls_certificate: "Yes"` | The operator creates a Kubernetes Secret named `certificate-secret-<hash>` from the `tls.crt` / `tls.key` you supply and references it in `Ingress.spec.tls[].secretName`. Kong's proxy terminates TLS with exactly that certificate. |
+| 1 (highest) | `use_tls_certificate: "Yes"` | The operator creates a Kubernetes Secret named `certificate-secret-` followed by a hash from the `tls.crt` / `tls.key` you supply and references it in `Ingress.spec.tls[].secretName`. Kong's proxy terminates TLS with exactly that certificate. |
 | 2 | `use_tls_certificate: "No"` (default) and a cluster-wide certificate is configured in Kong | `secretName` is left empty. Kong falls back to the default certificate registered via its own KongPlugin or cluster certificate store. |
 | 3 (lowest) | `use_tls_certificate: "No"` and no default Kong certificate configured | Kong uses its own built-in self-signed certificate. Acceptable for development/testing only — browsers will show a security warning. |
 
@@ -1325,7 +1325,7 @@ the HTTPS entrypoint (default: `websecure`) and **terminates TLS itself**.
 
 | Priority | Condition | What happens |
 |----------|-----------|--------------|
-| 1 (highest) | `use_tls_certificate: "Yes"` | The operator creates a Kubernetes Secret named `certificate-secret-<hash>` from the `tls.crt` / `tls.key` you supply and references it in `Ingress.spec.tls[].secretName`. Traefik serves exactly that certificate. |
+| 1 (highest) | `use_tls_certificate: "Yes"` | The operator creates a Kubernetes Secret named `certificate-secret-` followed by a hash from the `tls.crt` / `tls.key` you supply and references it in `Ingress.spec.tls[].secretName`. Traefik serves exactly that certificate. |
 | 2 | `use_tls_certificate: "No"` (default) and a default TLSStore is configured in Traefik | `secretName` is left empty. Traefik falls back to the certificate configured in its built-in `default` TLSStore. |
 | 3 (lowest) | `use_tls_certificate: "No"` and no TLSStore default configured | Traefik uses its own built-in **self-signed certificate** ("TRAEFIK DEFAULT CERT"). Acceptable for development/testing only — browsers will show a security warning. |
 
@@ -1457,7 +1457,7 @@ server:
 ### Option 2 — External Gateway (`external_gateway: "Yes"`)
 
 The operator skips Gateway creation entirely and only creates a `VirtualService` that
-references the existing shared gateway at `<external_gateway_namespace>/<external_gateway_name>`.
+references the existing shared gateway at `external_gateway_namespace` / `external_gateway_name`.
 
 Certificate management is **completely outside the operator's scope** — it is handled by
 the pre-existing shared gateway configuration. The `external_secret_name` field is ignored
@@ -1522,7 +1522,7 @@ vfunction namespace.
 - Only `tls_termination: "edge"` is supported.
 - The Gateway listener must accept routes from the vfunction namespace (`listeners[].allowedRoutes.namespaces`).
 - DNS: the host must point to the address of the Gateway. `install.sh` prints it at the end; for every installation
-  method (also OLM / OperatorHub and the operator Helm chart), `scripts/show-address.sh -n <namespace>` shows it, with
+  method (also OLM / OperatorHub and the operator Helm chart), `scripts/show-address.sh -n vfunction` shows it, with
   the status of the HTTPRoute (`Accepted`) and what the host resolves to.
 - Requires the Gateway API CRDs (`HTTPRoute` v1, `timeouts` field: Gateway API >= v1.2).
 - The route always sets a request timeout (default `600s`, like the other ingress types). Envoy-based gateways
@@ -1562,7 +1562,7 @@ server:
 
 To route with a gateway that doesn't support the Gateway API (or to manage the route yourself), use
 `external_ingress: "Yes"` instead: the operator then creates no routing objects, only the ClusterIP Service
-`vfunction-nginx-<id>` (HTTP on port 80 with `tls_termination: "edge"`).
+`vfunction-nginx-` followed by an ID (HTTP on port 80 with `tls_termination: "edge"`).
 
 ---
 ## Affinity Section
@@ -1634,7 +1634,7 @@ server:
 
 OTLP on dedicated nodes with `vfuction=otlp` label, and all other services on nodes with `vfuction=general` label:
 
-(Adding a new node's label: kubectl label nodes <node-name> key=value, i.e. kubectl label nodes node-1 vfunction=otlp)
+(Adding a label to a node: `kubectl label nodes node-1 vfunction=otlp`)
 
 ```yaml
 server:
@@ -1809,12 +1809,13 @@ Security and network policies configuration.
   - The installation script checks that the Secret exists and contains all the required keys.
 - **Required keys:** `ADMIN_PASSWORD`, `MYSQL_PASSWORD`, `MYSQL_RO_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `CLIENT_ID`, `CLIENT_SECRET`, `APP_CLIENT_ID`, `APP_CLIENT_SECRET`, `BROWSER_KEY`, `CONTROLLERS_KEY`, `MANAGEMENT_KEY`, `STORAGE_PRIVATE_KEY`, `SSH_SERVER_PRIVATE_KEY` (PEM RSA keys).
 - **Additional keys, when the feature is used:** `OIDC_CLIENT_SECRET` (external authentication), `AWS_SECRET_ACCESS_KEY` (measurements in S3), `AWS_S3_SECRET` (MySQL backups to S3), and optionally the fluentd output credentials `CORALOGIX_PRIVATE_KEY`, `GRAFANA_LOKI_PASSWORD`, `OPENSEARCH_PASSWORD`, `DATADOG_API_KEY` (an output is enabled when its key is present).
-- **Note:** Use `existing_secret` for new installations only, and create the Secret before installing. Don't set it on an installed server: the server keeps the credentials it generated at the first installation in its database, and a new Secret (for example from `create-secret.sh`, which generates new values) doesn't match them. Never change `CLIENT_ID`, `CLIENT_SECRET`, `APP_CLIENT_*` or `*_KEY` afterwards, because they are written into the database during the first installation. Changing the Secret does not restart the pods, so restart them after a rotation: `./restart-server.sh -n <namespace>` (it restarts all the server Deployments and waits until they are ready), or set `security.use_reloader: "Yes"`.
+- **Note:** Use `existing_secret` for new installations only, and create the Secret before installing. Don't set it on an installed server: the server keeps the credentials it generated at the first installation in its database, and a new Secret (for example from `create-secret.sh`, which generates new values) doesn't match them. Never change `CLIENT_ID`, `CLIENT_SECRET`, `APP_CLIENT_*` or `*_KEY` afterwards, because they are written into the database during the first installation. Changing the Secret does not restart the pods, so restart them after a rotation: `./restart-server.sh -n vfunction` (it restarts all the server Deployments and waits until they are ready), or set `security.use_reloader: "Yes"`.
 - **Creating the Secret:** `scripts/create-secret.sh` in the installation package generates all the required keys (passwords, UUIDs, keys, PEM RSA keys with `ssh-keygen`). Run it once per installation:
   ```bash
-  ./scripts/create-secret.sh -n <namespace> -p '<admin-password>' [-s vfunction-server-secrets] [-o <oidc-client-secret>]
-  ./scripts/create-secret.sh -n <namespace> -p '<admin-password>' -d > secret.yaml   # print the Secret manifest only
-  ./scripts/create-secret.sh -p '<admin-password>' -j > vfunction-secrets.json     # print a JSON object for a secret manager (External Secrets Operator, dataFrom.extract)
+  read -rsp 'Admin password: ' ADMIN_PASSWORD; echo     # the password of the first admin user (it can't be changed later)
+  ./scripts/create-secret.sh -n vfunction -p "$ADMIN_PASSWORD" [-s vfunction-server-secrets] [-o "$OIDC_CLIENT_SECRET"]
+  ./scripts/create-secret.sh -n vfunction -p "$ADMIN_PASSWORD" -d > secret.yaml   # print the Secret manifest only
+  ./scripts/create-secret.sh -p "$ADMIN_PASSWORD" -j > vfunction-secrets.json     # print a JSON object for a secret manager (External Secrets Operator, dataFrom.extract)
   aws secretsmanager create-secret --name vfunction/prod/app --secret-string file://vfunction-secrets.json   # e.g. AWS Secrets Manager
   vault kv put secret/vfunction/prod/app @vfunction-secrets.json                     # e.g. HashiCorp Vault
   rm vfunction-secrets.json                                                          # all the credentials in plain text
@@ -1855,7 +1856,7 @@ Security and network policies configuration.
 - **Description:** `"Yes"` adds the annotation `secret.reloader.stakater.com/reload` to all Deployments, so [Stakater Reloader](https://github.com/stakater/Reloader) restarts them together when one of the watched Secrets changes. Watched: `rotatable_secret` (or `existing_secret`, if no `rotatable_secret` is set), `tls.existing_secret` and `authentication.ca_root_existing_secret`.
 - **Example Values:** `"Yes"`, `"No"`
 - **Default:** `"No"`
-- **Note:** Requires Stakater Reloader in the cluster and at least one of these existing Secrets. Credentials are read only when a pod starts, so without a restart a rotation has no effect, or reaches only some of the pods. Without Reloader, restart them with `./restart-server.sh -n <namespace>`.
+- **Note:** Requires Stakater Reloader in the cluster and at least one of these existing Secrets. Credentials are read only when a pod starts, so without a restart a rotation has no effect, or reaches only some of the pods. Without Reloader, restart them with `./restart-server.sh -n vfunction`.
 
 ### `server.security.proxy.http_proxy`
 - **Type:** String
@@ -2104,7 +2105,7 @@ The configuration file is `config/installation.yaml` in the extracted package (`
 
 ```bash
 cd vfunction-server-for-kubernetes
-./install.sh -n <namespace> -i <instance-name>
+./install.sh -n vfunction -i vfunction-server
 ```
 
 ### Two-Step Installation (Cluster Admin + Namespace User)
@@ -2113,22 +2114,22 @@ For teams where the installing user has only the built-in `admin` role in the na
 installs the cluster prerequisites - the CRD, the ClusterRoles `vfunction-server-edit` / `vfunction-server-view`
 (aggregated into `admin` / `edit` / `view`), the namespace and the operator Role + RoleBinding:
 ```bash
-./install-cluster-prerequisites.sh -n <namespace>          # cluster admin, also before every upgrade
+./install-cluster-prerequisites.sh -n vfunction          # cluster admin, also before every upgrade
 ```
 Then the namespace user installs the rest. `install.sh` / `upgrade.sh` detect that the user can't create CRDs,
 verify the prerequisites and apply only the namespace objects (`-p` forces this mode):
 ```bash
-./install.sh -n <namespace> -i <instance-name>             # namespace user
+./install.sh -n vfunction -i vfunction-server             # namespace user
 ```
 
 ### Dry Run (Preview Generated YAML)
 ```bash
-./install.sh -n <namespace> -i <instance-name> -d
+./install.sh -n vfunction -i vfunction-server -d
 ```
 
 ### Upgrade Existing Installation
 ```bash
-./upgrade.sh -n <namespace> -i <instance-name>
+./upgrade.sh -n vfunction -i vfunction-server
 ```
 
 `upgrade.sh` (from the new package) upgrades the **operator**; the operator then upgrades the **vFunction server
@@ -2151,7 +2152,7 @@ installation / upgrade, and nothing is deployed.
 
 ## Important Notes
 
-**Logs for support:** `./scripts/collect-logs.sh -n <namespace>` collects the state and the logs of the
+**Logs for support:** `./scripts/collect-logs.sh -n vfunction` collects the state and the logs of the
 installation into one `.tgz` (read-only; no Secrets, no ConfigMaps; the VfunctionServer with its secret values replaced by `*****`).
 
 1. **Namespace:** The namespace must be specified and will be created if it doesn't exist.
@@ -2197,7 +2198,7 @@ installation into one `.tgz` (read-only; no Secrets, no ConfigMaps; the Vfunctio
     - `generated.app_client_id`
     - `generated.app_client_secret`
     
-    The operator keeps them in its own Secret `vfunction-generated-secrets-<id>` and never writes them into the
+    The operator keeps them in its own Secret `vfunction-generated-secrets-` followed by an ID and never writes them into the
     VfunctionServer resource. `install.sh` / `upgrade.sh` copy them into `installation.yaml`, so a re-install (e.g. with a
     restored database) keeps the same values: values set in `generated.*` are always used. Not used with
     `security.existing_secret`.
